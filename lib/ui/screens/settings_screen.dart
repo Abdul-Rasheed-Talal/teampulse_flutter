@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 
+import '../../core/services/app_updater.dart';
 import '../../core/services/notification_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/theme_controller.dart';
 import '../../repositories/workspace_repository.dart';
 import '../../state/workspace_controller.dart';
 import '../widgets/add_member_sheet.dart';
+import '../widgets/app_update_dialog.dart';
 import '../widgets/manage_statuses_sheet.dart';
 import '../widgets/member_avatar.dart';
 import '../widgets/status_badge.dart';
@@ -21,6 +23,21 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
+  bool _osPermissionGranted = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _checkOsPermission();
+  }
+
+  Future<void> _checkOsPermission() async {
+    final granted =
+        await NotificationService.instance.areSystemPermissionsGranted();
+    if (mounted) {
+      setState(() => _osPermissionGranted = granted);
+    }
+  }
   Future<void> _showEditProfileDialog() async {
     final me = widget.controller.currentUser;
     if (me == null) return;
@@ -356,6 +373,29 @@ class _SettingsScreenState extends State<SettingsScreen> {
               Card(
                 child: Column(
                   children: [
+                    if (!_osPermissionGranted) ...[
+                      ListTile(
+                        leading: Icon(
+                          Icons.warning_amber_rounded,
+                          color: context.colors.warning,
+                        ),
+                        title: const Text(
+                          'OS Notification Permission Blocked',
+                          style: TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                        subtitle: const Text(
+                          'Tap here to allow notifications on this device',
+                          style: TextStyle(fontSize: 12),
+                        ),
+                        trailing: const Icon(Icons.chevron_right_rounded),
+                        onTap: () async {
+                          await NotificationService.instance
+                              .requestPermissions();
+                          await _checkOsPermission();
+                        },
+                      ),
+                      const Divider(),
+                    ],
                     SwitchListTile(
                       secondary: Icon(
                         Icons.notifications_active_outlined,
@@ -378,6 +418,29 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       },
                     ),
                     Divider(),
+                    if (!_osPermissionGranted) ...[
+                      ListTile(
+                        leading: Icon(
+                          Icons.warning_amber_rounded,
+                          color: context.colors.warning,
+                        ),
+                        title: const Text(
+                          'OS Notification Permission Blocked',
+                          style: TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                        subtitle: const Text(
+                          'Tap here to allow notifications on this device',
+                          style: TextStyle(fontSize: 12),
+                        ),
+                        trailing: const Icon(Icons.chevron_right_rounded),
+                        onTap: () async {
+                          await NotificationService.instance
+                              .requestPermissions();
+                          await _checkOsPermission();
+                        },
+                      ),
+                      const Divider(),
+                    ],
                     SwitchListTile(
                       secondary: Icon(
                         Icons.chat_bubble_outline_rounded,
@@ -404,17 +467,110 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         Icons.notification_add_outlined,
                         color: context.colors.primary,
                       ),
-                      title: Text(
+                      title: const Text(
                         'Send Test Notification',
                         style: TextStyle(fontWeight: FontWeight.w600),
                       ),
-                      subtitle: Text(
+                      subtitle: const Text(
                         'Verify popup banner and system notification right now',
                         style: TextStyle(fontSize: 12),
                       ),
-                      trailing: Icon(Icons.chevron_right_rounded),
+                      trailing: const Icon(Icons.chevron_right_rounded),
                       onTap: widget.controller.sendTestNotification,
                     ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 18),
+              Text(
+                'App Updates',
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w700,
+                  color: context.colors.inkMuted,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Card(
+                child: Column(
+                  children: [
+                    ListTile(
+                      leading: Icon(
+                        Icons.system_update_rounded,
+                        color: widget.controller.hasUpdateAvailable
+                            ? context.colors.success
+                            : context.colors.primary,
+                      ),
+                      title: Text(
+                        widget.controller.hasUpdateAvailable
+                            ? 'Update Available: v${widget.controller.latestRelease!.versionName}'
+                            : 'Check for App Updates',
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      subtitle: Text(
+                        'Installed: v${AppVersionInfo.currentVersionName} (Build ${AppVersionInfo.currentBuildNumber})',
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                      trailing: widget.controller.hasUpdateAvailable
+                          ? FilledButton(
+                              onPressed: () => showAppUpdateSheet(
+                                context,
+                                release: widget.controller.latestRelease!,
+                              ),
+                              style: FilledButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 6,
+                                ),
+                                minimumSize: Size.zero,
+                              ),
+                              child: const Text(
+                                'Update',
+                                style: TextStyle(fontSize: 12),
+                              ),
+                            )
+                          : const Icon(Icons.chevron_right_rounded),
+                      onTap: () async {
+                        await widget.controller.refreshWorkspace();
+                        if (!context.mounted) return;
+                        if (widget.controller.hasUpdateAvailable) {
+                          await showAppUpdateSheet(
+                            context,
+                            release: widget.controller.latestRelease!,
+                          );
+                        } else {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text(
+                                'You are on the latest version of TeamPulse!',
+                              ),
+                            ),
+                          );
+                        }
+                      },
+                    ),
+                    if (widget.controller.isLeader) ...[
+                      const Divider(),
+                      ListTile(
+                        leading: Icon(
+                          Icons.publish_rounded,
+                          color: context.colors.primary,
+                        ),
+                        title: const Text(
+                          'Publish New Update (APK)',
+                          style: TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                        subtitle: const Text(
+                          'Upload a new APK to Supabase to notify & update your team',
+                          style: TextStyle(fontSize: 12),
+                        ),
+                        trailing: const Icon(Icons.chevron_right_rounded),
+                        onTap: () => showPublishUpdateSheet(
+                          context,
+                          widget.controller,
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),

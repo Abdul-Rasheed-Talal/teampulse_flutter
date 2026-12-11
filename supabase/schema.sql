@@ -105,6 +105,11 @@ alter table public.messages
   add column if not exists message_type text not null default 'text';
 alter table public.messages
   add column if not exists voice_duration_seconds int null;
+alter table public.messages
+  add column if not exists delivered_to uuid[] not null default '{}';
+alter table public.messages
+  add column if not exists read_by uuid[] not null default '{}';
+alter table public.messages replica identity full;
 
 -- 8. Team Announcements (Leader broadcasts to the whole team)
 create table if not exists public.announcements (
@@ -190,12 +195,25 @@ create table if not exists public.project_item_comments (
   created_at timestamptz not null default now()
 );
 
--- Ensure notifications.type check includes 'project_update'
+-- 15. App Releases (In-App OTA Update Distribution via Supabase)
+create table if not exists public.app_releases (
+  id uuid primary key default gen_random_uuid(),
+  version_name text not null,
+  build_number int not null,
+  release_notes text not null default '',
+  apk_url text not null,
+  is_mandatory boolean not null default false,
+  created_by_id uuid null references public.profiles(id) on delete set null,
+  created_at timestamptz not null default now()
+);
+
+-- Ensure notifications.type check includes 'project_update' and 'app_update'
 alter table public.notifications drop constraint if exists notifications_type_check;
 alter table public.notifications
   add constraint notifications_type_check check (
-    type in ('message', 'voice', 'announcement', 'task_assigned', 'task_status', 'task_comment', 'file_shared', 'project_update')
+    type in ('message', 'voice', 'announcement', 'task_assigned', 'task_status', 'task_comment', 'file_shared', 'project_update', 'app_update')
   );
+alter table public.notifications replica identity full;
 
 -- ============================================================================
 -- Seed Default Task Statuses & General Team Channel
@@ -289,6 +307,7 @@ alter table public.projects enable row level security;
 alter table public.project_folders enable row level security;
 alter table public.project_items enable row level security;
 alter table public.project_item_comments enable row level security;
+alter table public.app_releases enable row level security;
 
 -- Helper: check if current user is a team leader
 create or replace function public.is_team_leader()
@@ -394,6 +413,17 @@ create policy "Users can send messages"
   on public.messages for insert to authenticated
   with check (sender_id = auth.uid());
 
+drop policy if exists "Team can update message receipts" on public.messages;
+create policy "Team can update message receipts"
+  on public.messages for update to authenticated
+  using (true)
+  with check (true);
+
+drop policy if exists "Sender or leader can delete messages" on public.messages;
+create policy "Sender or leader can delete messages"
+  on public.messages for delete to authenticated
+  using (sender_id = auth.uid() or public.is_team_leader());
+
 -- Announcements: Everyone can view; team leaders can post/delete
 drop policy if exists "Team can view announcements" on public.announcements;
 create policy "Team can view announcements"
@@ -476,12 +506,41 @@ create policy "Team can insert project item comments"
   on public.project_item_comments for insert to authenticated
   with check (author_id = auth.uid());
 
+-- App Releases: Everyone can check for updates; team leaders publish updates
+drop policy if exists "Team can view app releases" on public.app_releases;
+create policy "Team can view app releases"
+  on public.app_releases for select to authenticated using (true);
+
+drop policy if exists "Leaders can publish app releases" on public.app_releases;
+create policy "Leaders can publish app releases"
+  on public.app_releases for insert to authenticated
+  with check (public.is_team_leader());
+
+drop policy if exists "Leaders can delete app releases" on public.app_releases;
+create policy "Leaders can delete app releases"
+  on public.app_releases for delete to authenticated
+  using (public.is_team_leader());
+
 -- ============================================================================
--- Storage Bucket for Team Files
+-- Storage Bucket for Team Files & App Releases
 -- ============================================================================
 insert into storage.buckets (id, name, public)
 values ('team-files', 'team-files', true)
 on conflict (id) do nothing;
+
+insert into storage.buckets (id, name, public)
+values ('app-releases', 'app-releases', true)
+on conflict (id) do nothing;
+
+drop policy if exists "Authenticated team can read release apks" on storage.objects;
+create policy "Authenticated team can read release apks"
+  on storage.objects for select to authenticated
+  using (bucket_id = 'app-releases');
+
+drop policy if exists "Leaders can upload release apks" on storage.objects;
+create policy "Leaders can upload release apks"
+  on storage.objects for insert to authenticated
+  with check (bucket_id = 'app-releases' and public.is_team_leader());
 
 drop policy if exists "Authenticated team can read files" on storage.objects;
 create policy "Authenticated team can read files"
@@ -518,7 +577,8 @@ begin
     'projects',
     'project_folders',
     'project_items',
-    'project_item_comments'
+    'project_item_comments',
+    'app_releases'
   ] loop
     if not exists (
       select 1 from pg_publication_tables

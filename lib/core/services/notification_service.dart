@@ -18,7 +18,8 @@ class NotificationService {
   final FlutterLocalNotificationsPlugin _plugin =
       FlutterLocalNotificationsPlugin();
   final _popupController = StreamController<AppNotification>.broadcast();
-  final _tapPayloadController = StreamController<Map<String, dynamic>>.broadcast();
+  final _tapPayloadController =
+      StreamController<Map<String, dynamic>>.broadcast();
 
   bool _initialized = false;
   bool _systemEnabled = true;
@@ -69,31 +70,106 @@ class NotificationService {
         },
       );
 
-      await requestPermissions();
+      // Explicitly register high-importance Android heads-up channels so
+      // Android displays floating banner notifications with sound & vibration.
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+        final android = _plugin.resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin>();
+        if (android != null) {
+          const channels = [
+            AndroidNotificationChannel(
+              'teampulse_chat',
+              'Team Chat & Voice Notes',
+              description:
+                  'Instant alerts for team messages, direct messages, and voice notes',
+              importance: Importance.max,
+              playSound: true,
+              enableVibration: true,
+            ),
+            AndroidNotificationChannel(
+              'teampulse_announcements',
+              'Team Announcements',
+              description: 'High-priority announcements from your team leader',
+              importance: Importance.max,
+              playSound: true,
+              enableVibration: true,
+            ),
+            AndroidNotificationChannel(
+              'teampulse_tasks',
+              'Task Updates & Assignments',
+              description:
+                  'Alerts when tasks are assigned, updated, or commented on',
+              importance: Importance.max,
+              playSound: true,
+              enableVibration: true,
+            ),
+            AndroidNotificationChannel(
+              'teampulse_files',
+              'Shared Files',
+              description: 'Alerts when teammates share files',
+              importance: Importance.high,
+              playSound: true,
+            ),
+            AndroidNotificationChannel(
+              'teampulse_projects',
+              'Project Ideas & Discussions',
+              description:
+                  'Alerts for new project spaces, future ideas, and discussion replies',
+              importance: Importance.high,
+              playSound: true,
+            ),
+            AndroidNotificationChannel(
+              'teampulse_updates',
+              'App Updates',
+              description: 'Alerts when a new TeamPulse app update is ready',
+              importance: Importance.max,
+              playSound: true,
+            ),
+          ];
+          for (final ch in channels) {
+            await android.createNotificationChannel(ch);
+          }
+        }
+      }
     } catch (e) {
       debugPrint('NotificationService init skipped: $e');
     }
   }
 
-  Future<void> requestPermissions() async {
+  Future<bool> areSystemPermissionsGranted() async {
+    try {
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+        final android = _plugin.resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin>();
+        return (await android?.areNotificationsEnabled()) ?? true;
+      }
+    } catch (_) {}
+    return true;
+  }
+
+  Future<bool> requestPermissions() async {
     try {
       if (kIsWeb) {
-        await _plugin
+        final granted = await _plugin
             .resolvePlatformSpecificImplementation<
                 WebFlutterLocalNotificationsPlugin>()
             ?.requestNotificationsPermission();
+        return granted ?? false;
       } else if (defaultTargetPlatform == TargetPlatform.android) {
-        await _plugin
+        final granted = await _plugin
             .resolvePlatformSpecificImplementation<
                 AndroidFlutterLocalNotificationsPlugin>()
             ?.requestNotificationsPermission();
+        return granted ?? true;
       } else if (defaultTargetPlatform == TargetPlatform.iOS) {
-        await _plugin
+        final granted = await _plugin
             .resolvePlatformSpecificImplementation<
                 IOSFlutterLocalNotificationsPlugin>()
             ?.requestPermissions(alert: true, badge: true, sound: true);
+        return granted ?? false;
       }
     } catch (_) {}
+    return false;
   }
 
   Future<void> setSystemNotificationsEnabled(bool enabled) async {
@@ -154,6 +230,11 @@ class NotificationService {
             'Project Ideas & Discussions',
             'Alerts for new project spaces, future ideas, and discussion replies',
           ),
+        NotificationType.appUpdate => (
+            'teampulse_updates',
+            'App Updates',
+            'Alerts when a new TeamPulse app update is ready',
+          ),
       };
 
       final androidDetails = AndroidNotificationDetails(
@@ -165,6 +246,7 @@ class NotificationService {
         ticker: notification.title,
         enableVibration: true,
         playSound: true,
+        visibility: NotificationVisibility.public,
       );
 
       const darwinDetails = DarwinNotificationDetails(

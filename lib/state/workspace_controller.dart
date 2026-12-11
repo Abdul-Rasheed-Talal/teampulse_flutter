@@ -4,9 +4,11 @@ import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../core/config/supabase_config.dart';
+import '../core/services/app_updater.dart';
 import '../core/services/notification_service.dart';
 import '../models/announcement.dart';
 import '../models/app_notification.dart';
+import '../models/app_release.dart';
 import '../models/chat_channel.dart';
 import '../models/chat_message.dart';
 import '../models/project_space.dart';
@@ -67,8 +69,44 @@ class WorkspaceController extends ChangeNotifier {
   List<ProjectItem> get projectItems => _snapshot.projectItems;
   List<ProjectItemComment> get projectItemComments =>
       _snapshot.projectItemComments;
+  AppRelease? get latestRelease => _snapshot.latestRelease;
+  bool get hasUpdateAvailable {
+    final rel = _snapshot.latestRelease;
+    return rel != null && rel.buildNumber > AppVersionInfo.currentBuildNumber;
+  }
+
   int get unreadNotificationCount =>
       _snapshot.notifications.where((n) => !n.isRead).length;
+
+  int unreadMessagesForChannel(String channelId) {
+    final meId = currentUser?.id;
+    if (meId == null) return 0;
+    return _snapshot.messages.where((m) {
+      if (m.channelId != channelId) return false;
+      if (m.senderId == meId) return false;
+      return !m.readBy.contains(meId);
+    }).length;
+  }
+
+  int get totalUnreadMessages {
+    final meId = currentUser?.id;
+    if (meId == null) return 0;
+    return _snapshot.messages.where((m) {
+      if (m.senderId == meId) return false;
+      final ch =
+          _snapshot.channels.where((c) => c.id == m.channelId).firstOrNull;
+      if (ch != null && ch.isDirect && !ch.memberIds.contains(meId)) {
+        return false;
+      }
+      return !m.readBy.contains(meId);
+    }).length;
+  }
+
+  bool canDeleteMessage(ChatMessage message) {
+    final me = currentUser;
+    if (me == null) return false;
+    return me.isLeader || message.senderId == me.id;
+  }
 
   void setActiveChatChannel(String? channelId) {
     _activeChatChannelId = channelId;
@@ -708,6 +746,32 @@ class WorkspaceController extends ChangeNotifier {
       mimeType: mimeType,
       durationSeconds: durationSeconds,
       localPath: localPath,
+    );
+  }
+
+  Future<void> deleteMessage(String messageId) async {
+    await _repository?.deleteMessage(messageId);
+  }
+
+  Future<void> markChannelMessagesRead(String channelId) async {
+    await _repository?.markChannelMessagesRead(channelId);
+  }
+
+  Future<AppRelease?> publishAppRelease({
+    required String versionName,
+    required int buildNumber,
+    required String releaseNotes,
+    required Uint8List apkBytes,
+    required String fileName,
+    bool isMandatory = false,
+  }) async {
+    return _repository?.publishAppRelease(
+      versionName: versionName,
+      buildNumber: buildNumber,
+      releaseNotes: releaseNotes,
+      apkBytes: apkBytes,
+      fileName: fileName,
+      isMandatory: isMandatory,
     );
   }
 

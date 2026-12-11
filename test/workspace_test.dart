@@ -13,6 +13,7 @@ import 'package:teampulse/core/theme/app_theme.dart';
 import 'package:teampulse/core/theme/theme_controller.dart';
 import 'package:teampulse/models/announcement.dart';
 import 'package:teampulse/models/app_notification.dart';
+import 'package:teampulse/models/app_release.dart';
 import 'package:teampulse/models/chat_channel.dart';
 import 'package:teampulse/models/chat_message.dart';
 import 'package:teampulse/models/project_space.dart';
@@ -58,6 +59,7 @@ class _InMemoryTestRepository implements WorkspaceRepository {
     List<ProjectFolder>? projectFolders,
     List<ProjectItem>? projectItems,
     List<ProjectItemComment>? projectItemComments,
+    AppRelease? latestRelease,
     String? currentUserId,
   }) {
     return WorkspaceSnapshot(
@@ -74,6 +76,7 @@ class _InMemoryTestRepository implements WorkspaceRepository {
       projectFolders: projectFolders ?? _snapshot.projectFolders,
       projectItems: projectItems ?? _snapshot.projectItems,
       projectItemComments: projectItemComments ?? _snapshot.projectItemComments,
+      latestRelease: latestRelease ?? _snapshot.latestRelease,
       currentUserId: currentUserId ?? _snapshot.currentUserId,
     );
   }
@@ -525,6 +528,51 @@ class _InMemoryTestRepository implements WorkspaceRepository {
   }
 
   @override
+  Future<void> deleteMessage(String messageId) async {
+    _emit(
+      _copySnapshot(
+        messages: _snapshot.messages.where((m) => m.id != messageId).toList(),
+      ),
+    );
+  }
+
+  @override
+  Future<void> markChannelMessagesRead(String channelId) async {
+    final uid = _snapshot.currentUserId;
+    final next = _snapshot.messages.map((m) {
+      if (m.channelId != channelId || m.senderId == uid) return m;
+      return m.copyWith(
+        deliveredTo: {...m.deliveredTo, uid}.toList(),
+        readBy: {...m.readBy, uid}.toList(),
+      );
+    }).toList();
+    _emit(_copySnapshot(messages: next));
+  }
+
+  @override
+  Future<AppRelease> publishAppRelease({
+    required String versionName,
+    required int buildNumber,
+    required String releaseNotes,
+    required Uint8List apkBytes,
+    required String fileName,
+    bool isMandatory = false,
+  }) async {
+    final rel = AppRelease(
+      id: _uuid.v4(),
+      versionName: versionName,
+      buildNumber: buildNumber,
+      releaseNotes: releaseNotes,
+      apkUrl: 'https://example.com/$fileName',
+      isMandatory: isMandatory,
+      createdById: _snapshot.currentUserId,
+      createdAt: DateTime.now(),
+    );
+    _emit(_copySnapshot(latestRelease: rel));
+    return rel;
+  }
+
+  @override
   Future<ChatMessage> sendVoiceMessage({
     required String channelId,
     required String fileName,
@@ -849,6 +897,37 @@ void main() {
       );
       expect(projectTask?.projectId, project.id);
       expect(controller.tasksForProject(project.id).length, 1);
+
+      // Delivery/read receipts, delete message & OTA update detection
+      final sent = await controller.sendMessage(
+        channelId: dm.id,
+        content: 'Read receipt check',
+      );
+      expect(sent?.isRead, isFalse);
+      repo.switchCurrentUser('u-member');
+      expect(controller.unreadMessagesForChannel(dm.id), greaterThan(0));
+      await controller.markChannelMessagesRead(dm.id);
+      expect(controller.unreadMessagesForChannel(dm.id), 0);
+      final afterRead = controller
+          .messagesForChannel(dm.id)
+          .firstWhere((m) => m.id == sent!.id);
+      expect(afterRead.isRead, isTrue);
+
+      repo.switchCurrentUser('u-leader');
+      await controller.deleteMessage(sent!.id);
+      expect(
+        controller.messagesForChannel(dm.id).any((m) => m.id == sent.id),
+        isFalse,
+      );
+
+      await controller.publishAppRelease(
+        versionName: '1.2.0',
+        buildNumber: 99,
+        releaseNotes: 'Performance improvements',
+        apkBytes: Uint8List.fromList([1, 2, 3]),
+        fileName: 'TeamPulse.apk',
+      );
+      expect(controller.hasUpdateAvailable, isTrue);
 
       controller.dispose();
     });

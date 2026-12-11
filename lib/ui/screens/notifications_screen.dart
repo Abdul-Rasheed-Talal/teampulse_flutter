@@ -4,6 +4,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
 import '../../models/app_notification.dart';
 import '../../state/workspace_controller.dart';
+import '../widgets/app_update_dialog.dart';
 import 'chat_room_screen.dart';
 import 'project_space_screen.dart';
 import 'task_detail_screen.dart';
@@ -71,6 +72,11 @@ class NotificationsScreen extends StatelessWidget {
         }
       case NotificationType.announcement:
         Navigator.of(context).pop();
+      case NotificationType.appUpdate:
+        final rel = controller.latestRelease;
+        if (rel != null) {
+          showAppUpdateSheet(context, release: rel);
+        }
     }
   }
 

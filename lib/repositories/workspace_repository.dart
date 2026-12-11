@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import '../models/announcement.dart';
 import '../models/app_notification.dart';
+import '../models/app_release.dart';
 import '../models/chat_channel.dart';
 import '../models/chat_message.dart';
 import '../models/project_space.dart';
@@ -45,6 +46,7 @@ class WorkspaceSnapshot {
     this.projectFolders = const [],
     this.projectItems = const [],
     this.projectItemComments = const [],
+    this.latestRelease,
     required this.currentUserId,
   });
 
@@ -61,6 +63,7 @@ class WorkspaceSnapshot {
   final List<ProjectFolder> projectFolders;
   final List<ProjectItem> projectItems;
   final List<ProjectItemComment> projectItemComments;
+  final AppRelease? latestRelease;
   final String currentUserId;
 
   static const empty = WorkspaceSnapshot(
@@ -214,6 +217,19 @@ abstract class WorkspaceRepository {
     required String mimeType,
     required int durationSeconds,
     String? localPath,
+  });
+
+  Future<void> deleteMessage(String messageId);
+
+  Future<void> markChannelMessagesRead(String channelId);
+
+  Future<AppRelease> publishAppRelease({
+    required String versionName,
+    required int buildNumber,
+    required String releaseNotes,
+    required Uint8List apkBytes,
+    required String fileName,
+    bool isMandatory = false,
   });
 
   Future<void> sendTypingSignal({

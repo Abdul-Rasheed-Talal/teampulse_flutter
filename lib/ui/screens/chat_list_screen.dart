@@ -226,7 +226,11 @@ class _ChannelTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colors;
     final lastMsg = controller.lastMessageForChannel(channel.id);
+    final unreadCount = controller.unreadMessagesForChannel(channel.id);
+    final meId = controller.currentUser?.id;
+    final isLastFromMe = lastMsg != null && lastMsg.senderId == meId;
     final partner = controller.directChannelPartner(channel);
     final lastSender =
         lastMsg != null ? controller.memberById(lastMsg.senderId) : null;
@@ -241,11 +245,11 @@ class _ChannelTile extends StatelessWidget {
           : 'No messages yet';
     } else if (lastMsg.isVoice) {
       final dur = AppFormatters.duration(lastMsg.voiceDurationSeconds ?? 0);
-      preview = channel.isDirect
+      preview = channel.isDirect || isLastFromMe
           ? 'Voice note ($dur)'
           : '${lastSender?.fullName.split(' ').first ?? 'Member'}: Voice note ($dur)';
     } else if (lastMsg.content.isNotEmpty) {
-      preview = channel.isDirect
+      preview = channel.isDirect || isLastFromMe
           ? lastMsg.content
           : '${lastSender?.fullName.split(' ').first ?? 'Member'}: ${lastMsg.content}';
     } else if (lastFile != null) {
@@ -264,12 +268,12 @@ class _ChannelTile extends StatelessWidget {
                 width: 44,
                 height: 44,
                 decoration: BoxDecoration(
-                  color: context.colors.primarySoft,
+                  color: c.primarySoft,
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Icon(
                   Icons.tag_rounded,
-                  color: context.colors.primary,
+                  color: c.primary,
                 ),
               ),
         title: Row(
@@ -282,7 +286,7 @@ class _ChannelTile extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 15,
                   fontWeight: FontWeight.w700,
-                  color: context.colors.ink,
+                  color: c.ink,
                 ),
               ),
             ),
@@ -291,18 +295,55 @@ class _ChannelTile extends StatelessWidget {
                 AppFormatters.relativeTime(lastMsg.createdAt),
                 style: TextStyle(
                   fontSize: 11.5,
-                  color: context.colors.inkMuted,
+                  fontWeight: unreadCount > 0 ? FontWeight.w700 : FontWeight.w500,
+                  color: unreadCount > 0 ? c.primary : c.inkMuted,
                 ),
               ),
           ],
         ),
         subtitle: Padding(
           padding: const EdgeInsets.only(top: 3),
-          child: Text(
-            preview,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 13, color: context.colors.inkMuted),
+          child: Row(
+            children: [
+              if (isLastFromMe) ...[
+                MessageTickIcon(message: lastMsg, size: 14),
+                const SizedBox(width: 4),
+              ],
+              Expanded(
+                child: Text(
+                  preview,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight:
+                        unreadCount > 0 ? FontWeight.w600 : FontWeight.w400,
+                    color: unreadCount > 0 ? c.ink : c.inkMuted,
+                  ),
+                ),
+              ),
+              if (unreadCount > 0) ...[
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 7,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: c.primaryButton,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    unreadCount > 99 ? '99+' : '$unreadCount',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            ],
           ),
         ),
         onTap: () {

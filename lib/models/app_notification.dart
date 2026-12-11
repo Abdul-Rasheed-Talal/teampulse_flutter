@@ -8,7 +8,8 @@ enum NotificationType {
   taskStatus,
   taskComment,
   fileShared,
-  projectUpdate;
+  projectUpdate,
+  appUpdate;
 
   String get dbValue => switch (this) {
         NotificationType.message => 'message',
@@ -19,6 +20,7 @@ enum NotificationType {
         NotificationType.taskComment => 'task_comment',
         NotificationType.fileShared => 'file_shared',
         NotificationType.projectUpdate => 'project_update',
+        NotificationType.appUpdate => 'app_update',
       };
 
   String get label => switch (this) {
@@ -30,6 +32,7 @@ enum NotificationType {
         NotificationType.taskComment => 'Task Comment',
         NotificationType.fileShared => 'Shared File',
         NotificationType.projectUpdate => 'Project Idea',
+        NotificationType.appUpdate => 'App Update',
       };
 
   IconData get icon => switch (this) {
@@ -41,6 +44,7 @@ enum NotificationType {
         NotificationType.taskComment => Icons.comment_rounded,
         NotificationType.fileShared => Icons.attach_file_rounded,
         NotificationType.projectUpdate => Icons.lightbulb_rounded,
+        NotificationType.appUpdate => Icons.system_update_rounded,
       };
 
   Color get color => switch (this) {
@@ -52,6 +56,7 @@ enum NotificationType {
         NotificationType.taskComment => const Color(0xFF7C3AED),
         NotificationType.fileShared => const Color(0xFF0284C7),
         NotificationType.projectUpdate => const Color(0xFFEA580C),
+        NotificationType.appUpdate => const Color(0xFF16A34A),
       };
 
   static NotificationType fromString(String? value) {
@@ -63,6 +68,7 @@ enum NotificationType {
       'task_comment' => NotificationType.taskComment,
       'file_shared' => NotificationType.fileShared,
       'project_update' => NotificationType.projectUpdate,
+      'app_update' => NotificationType.appUpdate,
       _ => NotificationType.message,
     };
   }

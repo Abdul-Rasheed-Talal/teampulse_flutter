@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../core/services/notification_service.dart';
 import '../../models/app_notification.dart';
 import '../../state/workspace_controller.dart';
+import '../widgets/app_update_dialog.dart';
 import '../widgets/notification_popup_banner.dart';
 import 'chat_list_screen.dart';
 import 'chat_room_screen.dart';
@@ -24,13 +25,24 @@ class HomeShell extends StatefulWidget {
   State<HomeShell> createState() => _HomeShellState();
 }
 
-class _HomeShellState extends State<HomeShell> {
+class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   int _selectedIndex = 0;
   StreamSubscription<Map<String, dynamic>>? _osTapSub;
+  String? _promptedReleaseId;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    widget.controller.addListener(_checkUpdatePrompt);
+
+    // Request OS notification permission after the first UI frame so Android
+    // 13+ reliably shows the system permission prompt.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      NotificationService.instance.requestPermissions();
+      _checkUpdatePrompt();
+    });
+
     _osTapSub = NotificationService.instance.tapPayloadStream.listen((payload) {
       if (!mounted) return;
       final type = NotificationType.fromString(payload['type'] as String?);
@@ -45,11 +57,44 @@ class _HomeShellState extends State<HomeShell> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    widget.controller.removeListener(_checkUpdatePrompt);
     _osTapSub?.cancel();
     super.dispose();
   }
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      // Automatically catch up messages, receipts, tasks & updates after unlock.
+      widget.controller.refreshWorkspace();
+    }
+  }
+
+  void _checkUpdatePrompt() {
+    if (!mounted) return;
+    final rel = widget.controller.latestRelease;
+    if (rel != null &&
+        widget.controller.hasUpdateAvailable &&
+        _promptedReleaseId != rel.id) {
+      _promptedReleaseId = rel.id;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          showAppUpdateSheet(context, release: rel);
+        }
+      });
+    }
+  }
+
   void _navigateFromNotification(NotificationType type, String? referenceId) {
+    if (type == NotificationType.appUpdate) {
+      final rel = widget.controller.latestRelease;
+      if (rel != null) {
+        showAppUpdateSheet(context, release: rel);
+      }
+      return;
+    }
+
     if (referenceId == null || referenceId.isEmpty) return;
 
     switch (type) {
@@ -65,6 +110,8 @@ class _HomeShellState extends State<HomeShell> {
               ),
             ),
           );
+        } else {
+          setState(() => _selectedIndex = 3);
         }
       case NotificationType.taskAssigned:
       case NotificationType.taskStatus:
@@ -110,11 +157,15 @@ class _HomeShellState extends State<HomeShell> {
         }
       case NotificationType.announcement:
         setState(() => _selectedIndex = 0);
+      case NotificationType.appUpdate:
+        break;
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final unreadChat = widget.controller.totalUnreadMessages;
+
     final screens = [
       TeamStatusScreen(controller: widget.controller),
       TasksScreen(controller: widget.controller),
@@ -137,28 +188,36 @@ class _HomeShellState extends State<HomeShell> {
         bottomNavigationBar: NavigationBar(
           selectedIndex: _selectedIndex,
           onDestinationSelected: (idx) => setState(() => _selectedIndex = idx),
-          destinations: const [
-            NavigationDestination(
+          destinations: [
+            const NavigationDestination(
               icon: Icon(Icons.groups_outlined),
               selectedIcon: Icon(Icons.groups_rounded),
               label: 'Team',
             ),
-            NavigationDestination(
+            const NavigationDestination(
               icon: Icon(Icons.task_alt_outlined),
               selectedIcon: Icon(Icons.task_alt_rounded),
               label: 'Tasks',
             ),
-            NavigationDestination(
+            const NavigationDestination(
               icon: Icon(Icons.workspaces_outline),
               selectedIcon: Icon(Icons.workspaces_rounded),
               label: 'Projects',
             ),
             NavigationDestination(
-              icon: Icon(Icons.chat_bubble_outline_rounded),
-              selectedIcon: Icon(Icons.chat_bubble_rounded),
+              icon: Badge(
+                isLabelVisible: unreadChat > 0,
+                label: Text(unreadChat > 99 ? '99+' : '$unreadChat'),
+                child: const Icon(Icons.chat_bubble_outline_rounded),
+              ),
+              selectedIcon: Badge(
+                isLabelVisible: unreadChat > 0,
+                label: Text(unreadChat > 99 ? '99+' : '$unreadChat'),
+                child: const Icon(Icons.chat_bubble_rounded),
+              ),
               label: 'Chat',
             ),
-            NavigationDestination(
+            const NavigationDestination(
               icon: Icon(Icons.folder_outlined),
               selectedIcon: Icon(Icons.folder_rounded),
               label: 'Files',

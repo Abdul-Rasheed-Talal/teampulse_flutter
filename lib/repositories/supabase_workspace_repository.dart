@@ -4,9 +4,11 @@ import 'dart:typed_data';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 
+import '../core/services/app_updater.dart';
 import '../core/utils/formatters.dart';
 import '../models/announcement.dart';
 import '../models/app_notification.dart';
+import '../models/app_release.dart';
 import '../models/chat_channel.dart';
 import '../models/chat_message.dart';
 import '../models/project_space.dart';
@@ -26,6 +28,7 @@ class SupabaseWorkspaceRepository implements WorkspaceRepository {
   final SupabaseClient _client;
   static const _uuid = Uuid();
   static const _bucket = 'team-files';
+  static const _releasesBucket = 'app-releases';
 
   final _controller = StreamController<WorkspaceSnapshot>.broadcast(sync: true);
   final _connectionController =
@@ -41,6 +44,7 @@ class SupabaseWorkspaceRepository implements WorkspaceRepository {
   Timer? _typingCleanupTimer;
   final Map<String, TypingIndicator> _activeTypers = {};
   final Set<String> _deliveredNotificationIds = {};
+  final Set<String> _notifiedMessageIds = {};
 
   String get _uid => _client.auth.currentUser?.id ?? '';
 
@@ -75,6 +79,12 @@ class SupabaseWorkspaceRepository implements WorkspaceRepository {
     for (final n in _snapshot.notifications) {
       _deliveredNotificationIds.add(n.id);
     }
+    for (final m in _snapshot.messages) {
+      _notifiedMessageIds.add(m.id);
+    }
+    // Mark any undelivered messages from teammates as delivered now that this
+    // device is online and synced.
+    unawaited(_markAllPendingDelivered());
     _subscribeRealtimeWebSocket();
     return _snapshot;
   }
@@ -110,30 +120,193 @@ class SupabaseWorkspaceRepository implements WorkspaceRepository {
     if (_deliveredNotificationIds.contains(notification.id)) return;
     _deliveredNotificationIds.add(notification.id);
 
-    final exists = _snapshot.notifications.any((n) => n.id == notification.id);
-    if (!exists) {
-      _emitSnapshot(
-        WorkspaceSnapshot(
-          members: _snapshot.members,
-          statuses: _snapshot.statuses,
-          tasks: _snapshot.tasks,
-          comments: _snapshot.comments,
-          channels: _snapshot.channels,
-          messages: _snapshot.messages,
-          files: _snapshot.files,
-          announcements: _snapshot.announcements,
-          notifications: [notification, ..._snapshot.notifications],
-          projects: _snapshot.projects,
-          projectFolders: _snapshot.projectFolders,
-          projectItems: _snapshot.projectItems,
-          projectItemComments: _snapshot.projectItemComments,
-          currentUserId: _snapshot.currentUserId,
-        ),
-      );
+    // Avoid duplicate popup if we already alerted directly from incoming message
+    if ((notification.type == NotificationType.message ||
+            notification.type == NotificationType.voice) &&
+        notification.referenceId != null) {
+      final key = 'msg_recent:${notification.referenceId}:${notification.actorId}';
+      if (_notifiedMessageIds.contains(key)) {
+        // Still store it in the Notifications Inbox without double-popping.
+        _storeNotificationInInbox(notification);
+        return;
+      }
+      _notifiedMessageIds.add(key);
+      Timer(const Duration(seconds: 4), () => _notifiedMessageIds.remove(key));
     }
 
+    _storeNotificationInInbox(notification);
     if (!_incomingNotificationController.isClosed) {
       _incomingNotificationController.add(notification);
+    }
+  }
+
+  void _storeNotificationInInbox(AppNotification notification) {
+    final exists = _snapshot.notifications.any((n) => n.id == notification.id);
+    if (exists) return;
+    _emitSnapshot(
+      _copyWithSnapshot(
+        notifications: [notification, ..._snapshot.notifications],
+      ),
+    );
+  }
+
+  WorkspaceSnapshot _copyWithSnapshot({
+    List<TeamMember>? members,
+    List<TaskStatus>? statuses,
+    List<TaskItem>? tasks,
+    List<TaskComment>? comments,
+    List<ChatChannel>? channels,
+    List<ChatMessage>? messages,
+    List<SharedFile>? files,
+    List<TeamAnnouncement>? announcements,
+    List<AppNotification>? notifications,
+    List<ProjectSpace>? projects,
+    List<ProjectFolder>? projectFolders,
+    List<ProjectItem>? projectItems,
+    List<ProjectItemComment>? projectItemComments,
+    AppRelease? latestRelease,
+    bool preserveRelease = true,
+  }) {
+    return WorkspaceSnapshot(
+      members: members ?? _snapshot.members,
+      statuses: statuses ?? _snapshot.statuses,
+      tasks: tasks ?? _snapshot.tasks,
+      comments: comments ?? _snapshot.comments,
+      channels: channels ?? _snapshot.channels,
+      messages: messages ?? _snapshot.messages,
+      files: files ?? _snapshot.files,
+      announcements: announcements ?? _snapshot.announcements,
+      notifications: notifications ?? _snapshot.notifications,
+      projects: projects ?? _snapshot.projects,
+      projectFolders: projectFolders ?? _snapshot.projectFolders,
+      projectItems: projectItems ?? _snapshot.projectItems,
+      projectItemComments: projectItemComments ?? _snapshot.projectItemComments,
+      latestRelease:
+          preserveRelease ? (latestRelease ?? _snapshot.latestRelease) : latestRelease,
+      currentUserId: _snapshot.currentUserId,
+    );
+  }
+
+  /// Guaranteed fallback notification when an incoming chat/voice message
+  /// arrives over WebSocket or Postgres — ensures DMs and group messages NEVER
+  /// fail to notify even if `notifications` table insert lags.
+  void _handleIncomingMessageSideEffects(ChatMessage msg) {
+    if (msg.senderId == _uid) return;
+
+    // Ensure brand-new DM channels created by a teammate appear immediately.
+    final channel =
+        _snapshot.channels.where((c) => c.id == msg.channelId).firstOrNull;
+    if (channel == null) {
+      _scheduleRefresh();
+    } else if (channel.isDirect && !channel.memberIds.contains(_uid)) {
+      // Not a participant in this DM — ignore!
+      return;
+    }
+
+    // Mark delivered right away so sender gets grey double ticks instantly!
+    unawaited(_markMessageDelivered(msg));
+
+    if (_notifiedMessageIds.contains(msg.id)) return;
+    _notifiedMessageIds.add(msg.id);
+
+    final recentKey = 'msg_recent:${msg.channelId}:${msg.senderId}';
+    if (_notifiedMessageIds.contains(recentKey)) return;
+    _notifiedMessageIds.add(recentKey);
+    Timer(const Duration(seconds: 4), () => _notifiedMessageIds.remove(recentKey));
+
+    final sender = _snapshot.members
+        .where((m) => m.id == msg.senderId)
+        .firstOrNull;
+    final senderName = sender?.fullName ?? 'Teammate';
+    final title = (channel != null && !channel.isDirect)
+        ? '$senderName in #${channel.name}'
+        : senderName;
+    final body = msg.isVoice
+        ? 'Sent a voice note (${AppFormatters.duration(msg.voiceDurationSeconds ?? 0)})'
+        : (msg.content.isNotEmpty ? msg.content : 'Shared a file');
+
+    final fallback = AppNotification(
+      id: 'msg-${msg.id}',
+      recipientId: _uid,
+      actorId: msg.senderId,
+      type: msg.isVoice ? NotificationType.voice : NotificationType.message,
+      title: title,
+      body: body,
+      referenceId: msg.channelId,
+      isRead: false,
+      createdAt: msg.createdAt,
+    );
+
+    if (!_incomingNotificationController.isClosed) {
+      _incomingNotificationController.add(fallback);
+    }
+  }
+
+  Future<void> _markAllPendingDelivered() async {
+    final pending = _snapshot.messages.where((m) {
+      if (m.senderId == _uid) return false;
+      if (m.deliveredTo.contains(_uid) || m.readBy.contains(_uid)) return false;
+      final ch =
+          _snapshot.channels.where((c) => c.id == m.channelId).firstOrNull;
+      if (ch != null && ch.isDirect && !ch.memberIds.contains(_uid)) {
+        return false;
+      }
+      return true;
+    }).toList();
+
+    for (final msg in pending.take(25)) {
+      await _markMessageDelivered(msg);
+    }
+  }
+
+  Future<void> _markMessageDelivered(ChatMessage msg) async {
+    if (msg.senderId == _uid) return;
+    if (msg.deliveredTo.contains(_uid) || msg.readBy.contains(_uid)) return;
+
+    final nextDelivered = {...msg.deliveredTo, _uid}.toList();
+    _patchMessageReceiptInMemory(msg.id, deliveredTo: nextDelivered);
+
+    unawaited(
+      _realtimeChannel?.sendBroadcastMessage(
+        event: 'message_receipt',
+        payload: {
+          'message_ids': [msg.id],
+          'user_id': _uid,
+          'receipt_type': 'delivered',
+        },
+      ),
+    );
+
+    try {
+      await _client.from('messages').update({
+        'delivered_to': nextDelivered,
+      }).eq('id', msg.id);
+    } catch (_) {}
+  }
+
+  void _patchMessageReceiptInMemory(
+    String messageId, {
+    List<String>? deliveredTo,
+    List<String>? readBy,
+  }) {
+    var changed = false;
+    final nextMessages = _snapshot.messages.map((m) {
+      if (m.id != messageId) return m;
+      changed = true;
+      return m.copyWith(
+        deliveredTo: deliveredTo ?? m.deliveredTo,
+        readBy: readBy ?? m.readBy,
+      );
+    }).toList();
+    if (changed) {
+      _emitSnapshot(_copyWithSnapshot(messages: nextMessages));
+    }
+  }
+
+  void _removeMessageInMemory(String messageId) {
+    final next = _snapshot.messages.where((m) => m.id != messageId).toList();
+    if (next.length != _snapshot.messages.length) {
+      _emitSnapshot(_copyWithSnapshot(messages: next));
     }
   }
 
@@ -316,8 +489,50 @@ class SupabaseWorkspaceRepository implements WorkspaceRepository {
             _upsertMessageInMemory(msg);
             _activeTypers.remove('${msg.channelId}:${msg.senderId}');
             _emitTyping();
+            _handleIncomingMessageSideEffects(msg);
           }
         } catch (_) {}
+      },
+    );
+
+    // 1b. Instant WebSocket Broadcast: message deleted
+    channel.onBroadcast(
+      event: 'delete_message',
+      callback: (payload) {
+        final id = payload['id'] as String?;
+        if (id != null) _removeMessageInMemory(id);
+      },
+    );
+
+    // 1c. Instant WebSocket Broadcast: delivered / read ticks
+    channel.onBroadcast(
+      event: 'message_receipt',
+      callback: (payload) {
+        final ids = (payload['message_ids'] as List?)
+                ?.map((e) => e.toString())
+                .toList() ??
+            const [];
+        final userId = payload['user_id'] as String?;
+        final type = payload['receipt_type'] as String?;
+        if (userId == null || ids.isEmpty) return;
+
+        for (final id in ids) {
+          final existing =
+              _snapshot.messages.where((m) => m.id == id).firstOrNull;
+          if (existing == null) continue;
+          if (type == 'read') {
+            _patchMessageReceiptInMemory(
+              id,
+              deliveredTo: {...existing.deliveredTo, userId}.toList(),
+              readBy: {...existing.readBy, userId}.toList(),
+            );
+          } else {
+            _patchMessageReceiptInMemory(
+              id,
+              deliveredTo: {...existing.deliveredTo, userId}.toList(),
+            );
+          }
+        }
       },
     );
 
@@ -400,6 +615,74 @@ class SupabaseWorkspaceRepository implements WorkspaceRepository {
             Map<String, dynamic>.from(payload.newRecord),
           );
           _upsertMessageInMemory(msg);
+          _handleIncomingMessageSideEffects(msg);
+        } catch (_) {
+          _scheduleRefresh();
+        }
+      },
+    );
+
+    channel.onPostgresChanges(
+      event: PostgresChangeEvent.update,
+      schema: 'public',
+      table: 'messages',
+      callback: (payload) {
+        try {
+          final updated = ChatMessage.fromMap(
+            Map<String, dynamic>.from(payload.newRecord),
+          );
+          _patchMessageReceiptInMemory(
+            updated.id,
+            deliveredTo: updated.deliveredTo,
+            readBy: updated.readBy,
+          );
+        } catch (_) {
+          _scheduleRefresh();
+        }
+      },
+    );
+
+    channel.onPostgresChanges(
+      event: PostgresChangeEvent.delete,
+      schema: 'public',
+      table: 'messages',
+      callback: (payload) {
+        final id = payload.oldRecord['id'] as String?;
+        if (id != null) {
+          _removeMessageInMemory(id);
+        } else {
+          _scheduleRefresh();
+        }
+      },
+    );
+
+    channel.onPostgresChanges(
+      event: PostgresChangeEvent.insert,
+      schema: 'public',
+      table: 'app_releases',
+      callback: (payload) {
+        try {
+          final release = AppRelease.fromMap(
+            Map<String, dynamic>.from(payload.newRecord),
+          );
+          _emitSnapshot(_copyWithSnapshot(latestRelease: release));
+          if (release.buildNumber > AppVersionInfo.currentBuildNumber) {
+            final alert = AppNotification(
+              id: 'release-${release.id}',
+              recipientId: _uid,
+              type: NotificationType.appUpdate,
+              title: 'TeamPulse v${release.versionName} Available',
+              body: release.releaseNotes.isNotEmpty
+                  ? release.releaseNotes
+                  : 'Tap to download and install the latest update.',
+              referenceId: release.id,
+              isRead: false,
+              createdAt: release.createdAt,
+            );
+            if (!_incomingNotificationController.isClosed) {
+              _incomingNotificationController.add(alert);
+            }
+          }
         } catch (_) {
           _scheduleRefresh();
         }
@@ -563,6 +846,13 @@ class SupabaseWorkspaceRepository implements WorkspaceRepository {
       _safeSelect(
         _client.from('project_item_comments').select().order('created_at'),
       ),
+      _safeSelect(
+        _client
+            .from('app_releases')
+            .select()
+            .order('build_number', ascending: false)
+            .limit(1),
+      ),
     ]);
 
     final members = results[0]
@@ -611,6 +901,10 @@ class SupabaseWorkspaceRepository implements WorkspaceRepository {
               ProjectItemComment.fromMap(Map<String, dynamic>.from(e as Map)),
         )
         .toList();
+    final releases = results[13]
+        .map((e) => AppRelease.fromMap(Map<String, dynamic>.from(e as Map)))
+        .toList();
+    final latestRelease = releases.isNotEmpty ? releases.first : null;
 
     _emitSnapshot(
       WorkspaceSnapshot(
@@ -627,6 +921,7 @@ class SupabaseWorkspaceRepository implements WorkspaceRepository {
         projectFolders: projectFolders,
         projectItems: projectItems,
         projectItemComments: projectItemComments,
+        latestRelease: latestRelease,
         currentUserId: _uid,
       ),
     );
@@ -1404,6 +1699,125 @@ class SupabaseWorkspaceRepository implements WorkspaceRepository {
     );
 
     return message;
+  }
+
+  @override
+  Future<void> deleteMessage(String messageId) async {
+    final target =
+        _snapshot.messages.where((m) => m.id == messageId).firstOrNull;
+    _removeMessageInMemory(messageId);
+
+    unawaited(
+      _realtimeChannel?.sendBroadcastMessage(
+        event: 'delete_message',
+        payload: {'id': messageId},
+      ),
+    );
+
+    await _client.from('messages').delete().eq('id', messageId);
+
+    if (target?.attachmentFileId != null) {
+      try {
+        await deleteFile(target!.attachmentFileId!);
+      } catch (_) {}
+    }
+  }
+
+  @override
+  Future<void> markChannelMessagesRead(String channelId) async {
+    final unread = _snapshot.messages.where((m) {
+      if (m.channelId != channelId) return false;
+      if (m.senderId == _uid) return false;
+      return !m.readBy.contains(_uid);
+    }).toList();
+
+    if (unread.isEmpty) return;
+
+    final unreadIds = unread.map((m) => m.id).toList();
+    for (final msg in unread) {
+      _patchMessageReceiptInMemory(
+        msg.id,
+        deliveredTo: {...msg.deliveredTo, _uid}.toList(),
+        readBy: {...msg.readBy, _uid}.toList(),
+      );
+    }
+
+    unawaited(
+      _realtimeChannel?.sendBroadcastMessage(
+        event: 'message_receipt',
+        payload: {
+          'message_ids': unreadIds,
+          'user_id': _uid,
+          'receipt_type': 'read',
+        },
+      ),
+    );
+
+    for (final msg in unread) {
+      final nextDelivered = {...msg.deliveredTo, _uid}.toList();
+      final nextRead = {...msg.readBy, _uid}.toList();
+      try {
+        await _client.from('messages').update({
+          'delivered_to': nextDelivered,
+          'read_by': nextRead,
+        }).eq('id', msg.id);
+      } catch (_) {}
+    }
+  }
+
+  @override
+  Future<AppRelease> publishAppRelease({
+    required String versionName,
+    required int buildNumber,
+    required String releaseNotes,
+    required Uint8List apkBytes,
+    required String fileName,
+    bool isMandatory = false,
+  }) async {
+    final safeName = fileName.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');
+    final storagePath = 'v${versionName}_b${buildNumber}_$safeName';
+
+    await _client.storage.from(_releasesBucket).uploadBinary(
+          storagePath,
+          apkBytes,
+          fileOptions: const FileOptions(
+            contentType: 'application/vnd.android.package-archive',
+            upsert: true,
+          ),
+        );
+
+    final apkUrl =
+        _client.storage.from(_releasesBucket).getPublicUrl(storagePath);
+
+    final row = await _client
+        .from('app_releases')
+        .insert({
+          'version_name': versionName.trim(),
+          'build_number': buildNumber,
+          'release_notes': releaseNotes.trim(),
+          'apk_url': apkUrl,
+          'is_mandatory': isMandatory,
+          'created_by_id': _uid,
+        })
+        .select()
+        .single();
+
+    final release = AppRelease.fromMap(Map<String, dynamic>.from(row));
+
+    unawaited(
+      _notifyRecipients(
+        recipientIds: _snapshot.members.map((m) => m.id),
+        type: NotificationType.appUpdate,
+        title: 'TeamPulse v${release.versionName} Update Ready',
+        body: release.releaseNotes.isNotEmpty
+            ? release.releaseNotes
+            : 'Open Settings or tap here to download and update.',
+        referenceId: release.id,
+      ),
+    );
+
+    await _refresh();
+    return release;
   }
 
   @override
