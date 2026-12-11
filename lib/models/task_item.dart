@@ -74,6 +74,7 @@ class TaskItem {
     required this.assigneeId,
     required this.createdById,
     required this.priority,
+    this.projectId,
     this.dueDate,
     required this.createdAt,
     required this.updatedAt,
@@ -86,6 +87,7 @@ class TaskItem {
   final String assigneeId;
   final String createdById;
   final TaskPriority priority;
+  final String? projectId;
   final DateTime? dueDate;
   final DateTime createdAt;
   final DateTime updatedAt;
@@ -98,6 +100,8 @@ class TaskItem {
     String? assigneeId,
     String? createdById,
     TaskPriority? priority,
+    String? projectId,
+    bool clearProjectId = false,
     DateTime? dueDate,
     bool clearDueDate = false,
     DateTime? createdAt,
@@ -111,6 +115,7 @@ class TaskItem {
       assigneeId: assigneeId ?? this.assigneeId,
       createdById: createdById ?? this.createdById,
       priority: priority ?? this.priority,
+      projectId: clearProjectId ? null : (projectId ?? this.projectId),
       dueDate: clearDueDate ? null : (dueDate ?? this.dueDate),
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -126,6 +131,7 @@ class TaskItem {
       'assignee_id': assigneeId,
       'created_by_id': createdById,
       'priority': priority.name,
+      'project_id': projectId,
       'due_date': dueDate?.toIso8601String(),
       'created_at': createdAt.toIso8601String(),
       'updated_at': updatedAt.toIso8601String(),
@@ -141,6 +147,7 @@ class TaskItem {
       assigneeId: map['assignee_id'] as String,
       createdById: map['created_by_id'] as String,
       priority: TaskPriority.fromString(map['priority'] as String?),
+      projectId: map['project_id'] as String?,
       dueDate: map['due_date'] != null
           ? DateTime.tryParse(map['due_date'] as String)
           : null,

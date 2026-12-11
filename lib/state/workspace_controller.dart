@@ -4,21 +4,24 @@ import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../core/config/supabase_config.dart';
+import '../core/services/notification_service.dart';
+import '../models/announcement.dart';
+import '../models/app_notification.dart';
 import '../models/chat_channel.dart';
 import '../models/chat_message.dart';
+import '../models/project_space.dart';
 import '../models/shared_file.dart';
 import '../models/task_item.dart';
 import '../models/task_status.dart';
 import '../models/team_member.dart';
-import '../repositories/local_workspace_repository.dart';
 import '../repositories/supabase_workspace_repository.dart';
 import '../repositories/workspace_repository.dart';
 
 enum WorkspaceMode {
   loading,
-  authRequired,
-  localDemo,
-  supabaseLive,
+  unauthenticated,
+  authenticated,
+  error,
 }
 
 class WorkspaceController extends ChangeNotifier {
@@ -29,26 +32,25 @@ class WorkspaceController extends ChangeNotifier {
   WorkspaceMode _mode = WorkspaceMode.loading;
   WorkspaceRepository? _repository;
   WorkspaceSnapshot _snapshot = WorkspaceSnapshot.empty;
-  RealtimeConnectionState _connectionState =
-      RealtimeConnectionState.localInstant;
+  RealtimeConnectionState _connectionState = RealtimeConnectionState.connecting;
   List<TypingIndicator> _typingIndicators = const [];
+
   StreamSubscription<WorkspaceSnapshot>? _snapshotSub;
   StreamSubscription<RealtimeConnectionState>? _connectionSub;
   StreamSubscription<List<TypingIndicator>>? _typingSub;
+  StreamSubscription<AppNotification>? _notificationSub;
   StreamSubscription<AuthState>? _authSub;
 
-  SupabaseConfig? _supabaseConfig;
-  bool _supabaseInitialized = false;
+  String? _activeChatChannelId;
+
+  static bool _supabaseInitialized = false;
   bool _isBusy = false;
   String? _errorMessage;
 
   WorkspaceMode get mode => _mode;
   bool get isBusy => _isBusy;
   String? get errorMessage => _errorMessage;
-  bool get isLiveCloud => _mode == WorkspaceMode.supabaseLive;
   RealtimeConnectionState get connectionState => _connectionState;
-  bool get hasSupabaseConfig => _supabaseConfig != null;
-  SupabaseConfig? get supabaseConfig => _supabaseConfig;
 
   WorkspaceSnapshot get snapshot => _snapshot;
   List<TeamMember> get members => _snapshot.members;
@@ -58,6 +60,19 @@ class WorkspaceController extends ChangeNotifier {
   List<ChatChannel> get channels => _snapshot.channels;
   List<ChatMessage> get messages => _snapshot.messages;
   List<SharedFile> get files => _snapshot.files;
+  List<TeamAnnouncement> get announcements => _snapshot.announcements;
+  List<AppNotification> get notifications => _snapshot.notifications;
+  List<ProjectSpace> get projects => _snapshot.projects;
+  List<ProjectFolder> get projectFolders => _snapshot.projectFolders;
+  List<ProjectItem> get projectItems => _snapshot.projectItems;
+  List<ProjectItemComment> get projectItemComments =>
+      _snapshot.projectItemComments;
+  int get unreadNotificationCount =>
+      _snapshot.notifications.where((n) => !n.isRead).length;
+
+  void setActiveChatChannel(String? channelId) {
+    _activeChatChannelId = channelId;
+  }
 
   TeamMember? get currentUser {
     if (_snapshot.members.isEmpty) return null;
@@ -75,144 +90,71 @@ class WorkspaceController extends ChangeNotifier {
     notifyListeners();
 
     if (injectedRepository != null) {
-      await _attachRepository(
-        injectedRepository!,
-        injectedRepository!.isLiveCloud
-            ? WorkspaceMode.supabaseLive
-            : WorkspaceMode.localDemo,
-      );
+      await _attachRepository(injectedRepository!);
       return;
     }
 
-    _supabaseConfig = await SupabaseConfig.load();
-    if (_supabaseConfig != null) {
-      try {
-        await _ensureSupabaseInitialized(_supabaseConfig!);
-        final session = Supabase.instance.client.auth.currentSession;
-        if (session != null) {
-          await _attachRepository(
-            SupabaseWorkspaceRepository(Supabase.instance.client),
-            WorkspaceMode.supabaseLive,
-          );
-          return;
-        }
-        _mode = WorkspaceMode.authRequired;
+    try {
+      await _ensureSupabaseInitialized();
+      final session = Supabase.instance.client.auth.currentSession;
+      if (session != null) {
+        await _attachRepository(
+          SupabaseWorkspaceRepository(Supabase.instance.client),
+        );
+      } else {
+        _mode = WorkspaceMode.unauthenticated;
         notifyListeners();
-        return;
-      } catch (e) {
-        _errorMessage = 'Could not connect to Supabase: $e';
       }
+    } catch (e) {
+      _errorMessage = _friendlyError(e);
+      _mode = WorkspaceMode.error;
+      notifyListeners();
     }
-
-    _mode = WorkspaceMode.authRequired;
-    notifyListeners();
   }
 
-  Future<void> _ensureSupabaseInitialized(SupabaseConfig config) async {
-    if (_supabaseInitialized) return;
-    await Supabase.initialize(
-      url: config.url,
-      publishableKey: config.anonKey,
-    );
-    _supabaseInitialized = true;
+  Future<void> _ensureSupabaseInitialized() async {
+    if (!_supabaseInitialized) {
+      const config = SupabaseConfig.production;
+      await Supabase.initialize(
+        url: config.url,
+        publishableKey: config.publishableKey,
+      );
+      _supabaseInitialized = true;
+    }
+
     _authSub?.cancel();
     _authSub = Supabase.instance.client.auth.onAuthStateChange.listen((data) {
       if (data.event == AuthChangeEvent.signedOut &&
-          _mode == WorkspaceMode.supabaseLive) {
+          _mode == WorkspaceMode.authenticated) {
         _detachRepository();
-        _mode = WorkspaceMode.authRequired;
+        _mode = WorkspaceMode.unauthenticated;
         notifyListeners();
       }
     });
   }
 
-  Future<void> enterLocalDemoMode() async {
-    _setBusy(true);
-    try {
-      await _attachRepository(
-        LocalWorkspaceRepository(),
-        WorkspaceMode.localDemo,
-      );
-    } finally {
-      _setBusy(false);
-    }
-  }
-
-  Future<bool> configureSupabase({
-    required String url,
-    required String anonKey,
-  }) async {
-    final config = SupabaseConfig(url: url.trim(), anonKey: anonKey.trim());
-    if (!config.isValid) {
-      _errorMessage =
-          'Please enter a valid Supabase Project URL and Anon Key.';
-      notifyListeners();
-      return false;
-    }
-
-    _setBusy(true);
-    try {
-      await SupabaseConfig.save(config);
-      _supabaseConfig = config;
-      await _ensureSupabaseInitialized(config);
-      _errorMessage = null;
-      _mode = WorkspaceMode.authRequired;
-      notifyListeners();
-      return true;
-    } catch (e) {
-      _errorMessage = 'Supabase setup failed: $e';
-      notifyListeners();
-      return false;
-    } finally {
-      _setBusy(false);
-    }
-  }
-
-  Future<void> disconnectSupabase() async {
-    _setBusy(true);
-    try {
-      if (_supabaseInitialized) {
-        await Supabase.instance.client.auth.signOut();
-      }
-      await SupabaseConfig.clear();
-      _supabaseConfig = null;
-      await _detachRepository();
-      _mode = WorkspaceMode.authRequired;
-      notifyListeners();
-    } finally {
-      _setBusy(false);
-    }
-  }
-
-  Future<bool> signInWithSupabase({
+  Future<bool> signIn({
     required String email,
     required String password,
   }) async {
-    if (_supabaseConfig == null) {
-      _errorMessage = 'Configure Supabase URL & Anon Key first.';
-      notifyListeners();
-      return false;
-    }
-
     _setBusy(true);
+    _errorMessage = null;
     try {
-      await _ensureSupabaseInitialized(_supabaseConfig!);
+      await _ensureSupabaseInitialized();
       await Supabase.instance.client.auth.signInWithPassword(
         email: email.trim(),
         password: password,
       );
       await _attachRepository(
         SupabaseWorkspaceRepository(Supabase.instance.client),
-        WorkspaceMode.supabaseLive,
       );
-      _errorMessage = null;
       return true;
     } on AuthException catch (e) {
       _errorMessage = e.message;
       notifyListeners();
       return false;
     } catch (e) {
-      _errorMessage = 'Sign-in failed: $e';
+      _errorMessage = _friendlyError(e);
       notifyListeners();
       return false;
     } finally {
@@ -220,20 +162,17 @@ class WorkspaceController extends ChangeNotifier {
     }
   }
 
-  Future<String?> signUpWithSupabase({
+  Future<String?> signUp({
     required String fullName,
     required String title,
     required String email,
     required String password,
     required MemberRole role,
   }) async {
-    if (_supabaseConfig == null) {
-      return 'Configure Supabase URL & Anon Key first.';
-    }
-
     _setBusy(true);
+    _errorMessage = null;
     try {
-      await _ensureSupabaseInitialized(_supabaseConfig!);
+      await _ensureSupabaseInitialized();
       final response = await Supabase.instance.client.auth.signUp(
         email: email.trim(),
         password: password,
@@ -246,16 +185,14 @@ class WorkspaceController extends ChangeNotifier {
       if (response.session != null) {
         await _attachRepository(
           SupabaseWorkspaceRepository(Supabase.instance.client),
-          WorkspaceMode.supabaseLive,
         );
-        _errorMessage = null;
         return null;
       }
-      return 'Account created! Please confirm your email (or disable email confirmation in Supabase Auth settings) and sign in.';
+      return 'Account created! Check your email to confirm your address, then sign in.';
     } on AuthException catch (e) {
       return e.message;
     } catch (e) {
-      return 'Sign-up failed: $e';
+      return _friendlyError(e);
     } finally {
       _setBusy(false);
     }
@@ -264,26 +201,27 @@ class WorkspaceController extends ChangeNotifier {
   Future<void> signOut() async {
     _setBusy(true);
     try {
-      if (_mode == WorkspaceMode.supabaseLive && _supabaseInitialized) {
+      if (_supabaseInitialized) {
         await Supabase.instance.client.auth.signOut();
       }
       await _detachRepository();
-      _mode = WorkspaceMode.authRequired;
+      _mode = WorkspaceMode.unauthenticated;
+      _errorMessage = null;
       notifyListeners();
     } finally {
       _setBusy(false);
     }
   }
 
-  Future<void> _attachRepository(
-    WorkspaceRepository repo,
-    WorkspaceMode targetMode,
-  ) async {
+  Future<void> refreshWorkspace() async {
+    await _repository?.refresh();
+  }
+
+  Future<void> _attachRepository(WorkspaceRepository repo) async {
     await _detachRepository();
     _repository = repo;
-    _connectionState = targetMode == WorkspaceMode.supabaseLive
-        ? RealtimeConnectionState.connecting
-        : RealtimeConnectionState.localInstant;
+    _connectionState = RealtimeConnectionState.connecting;
+
     _snapshotSub = repo.watchSnapshot().listen((snap) {
       _snapshot = snap;
       notifyListeners();
@@ -296,10 +234,28 @@ class WorkspaceController extends ChangeNotifier {
       _typingIndicators = indicators;
       notifyListeners();
     });
-    _snapshot = await repo.loadSnapshot();
-    _mode = targetMode;
-    _errorMessage = null;
-    notifyListeners();
+    _notificationSub = repo.watchIncomingNotifications().listen((notification) {
+      // Suppress popup for messages in the exact chat room currently open.
+      final isSameOpenChat =
+          (notification.type == NotificationType.message ||
+              notification.type == NotificationType.voice) &&
+          notification.referenceId != null &&
+          notification.referenceId == _activeChatChannelId;
+      if (!isSameOpenChat) {
+        NotificationService.instance.dispatch(notification);
+      }
+    });
+
+    try {
+      _snapshot = await repo.loadSnapshot();
+      _mode = WorkspaceMode.authenticated;
+      _errorMessage = null;
+      notifyListeners();
+    } catch (e) {
+      _errorMessage = _friendlyError(e);
+      _mode = WorkspaceMode.error;
+      notifyListeners();
+    }
   }
 
   Future<void> _detachRepository() async {
@@ -309,6 +265,8 @@ class WorkspaceController extends ChangeNotifier {
     _connectionSub = null;
     await _typingSub?.cancel();
     _typingSub = null;
+    await _notificationSub?.cancel();
+    _notificationSub = null;
     _typingIndicators = const [];
     await _repository?.dispose();
     _repository = null;
@@ -318,6 +276,16 @@ class WorkspaceController extends ChangeNotifier {
   void _setBusy(bool value) {
     _isBusy = value;
     notifyListeners();
+  }
+
+  String _friendlyError(Object e) {
+    final text = e.toString();
+    if (text.contains('42P01') ||
+        text.contains('does not exist') ||
+        text.contains('PGRST205')) {
+      return 'Database tables are not initialized yet. Please run supabase/schema.sql in your Supabase Dashboard SQL Editor, then tap Retry.';
+    }
+    return text.replaceFirst('Exception: ', '');
   }
 
   // ---------------------------------------------------------------------------
@@ -336,6 +304,20 @@ class WorkspaceController extends ChangeNotifier {
       if (s.id == id) return s;
     }
     return null;
+  }
+
+  TaskStatus statusOrFallback(String id) {
+    return statusById(id) ??
+        (_snapshot.statuses.isNotEmpty
+            ? _snapshot.statuses.first
+            : const TaskStatus(
+                id: 'fallback',
+                name: 'Current',
+                colorHex: 0xFF2563EB,
+                iconKey: 'play',
+                isCompleted: false,
+                sortOrder: 0,
+              ));
   }
 
   TaskItem? taskById(String id) {
@@ -389,6 +371,55 @@ class WorkspaceController extends ChangeNotifier {
     return _snapshot.files.where((f) => f.taskId == taskId).toList();
   }
 
+  ProjectSpace? projectById(String id) {
+    for (final p in _snapshot.projects) {
+      if (p.id == id) return p;
+    }
+    return null;
+  }
+
+  ProjectFolder? folderById(String id) {
+    for (final f in _snapshot.projectFolders) {
+      if (f.id == id) return f;
+    }
+    return null;
+  }
+
+  ProjectItem? projectItemById(String id) {
+    for (final i in _snapshot.projectItems) {
+      if (i.id == id) return i;
+    }
+    return null;
+  }
+
+  List<ProjectFolder> foldersForProject(String projectId) {
+    return _snapshot.projectFolders
+        .where((f) => f.projectId == projectId)
+        .toList();
+  }
+
+  List<ProjectItem> itemsForFolder(String folderId) {
+    return _snapshot.projectItems
+        .where((i) => i.folderId == folderId)
+        .toList();
+  }
+
+  List<ProjectItem> itemsForProject(String projectId) {
+    return _snapshot.projectItems
+        .where((i) => i.projectId == projectId)
+        .toList();
+  }
+
+  List<TaskItem> tasksForProject(String projectId) {
+    return _snapshot.tasks.where((t) => t.projectId == projectId).toList();
+  }
+
+  List<ProjectItemComment> commentsForProjectItem(String itemId) {
+    return _snapshot.projectItemComments
+        .where((c) => c.itemId == itemId)
+        .toList();
+  }
+
   List<ChatMessage> messagesForChannel(String channelId) {
     return _snapshot.messages.where((m) => m.channelId == channelId).toList();
   }
@@ -433,6 +464,13 @@ class WorkspaceController extends ChangeNotifier {
   // Mutations
   // ---------------------------------------------------------------------------
 
+  Future<void> updateMyProfile({
+    required String fullName,
+    required String title,
+  }) async {
+    await _repository?.updateMyProfile(fullName: fullName, title: title);
+  }
+
   Future<void> updateMyStatus({
     required PresenceStatus presence,
     required String currentActivity,
@@ -447,26 +485,8 @@ class WorkspaceController extends ChangeNotifier {
     );
   }
 
-  Future<TeamMember?> addMember({
-    required String fullName,
-    required String email,
-    required String title,
-    required MemberRole role,
-  }) async {
-    return _repository?.addMember(
-      fullName: fullName,
-      email: email,
-      title: title,
-      role: role,
-    );
-  }
-
   Future<void> updateMemberRole(String memberId, MemberRole role) async {
     await _repository?.updateMemberRole(memberId, role);
-  }
-
-  Future<void> switchDemoUser(String memberId) async {
-    await _repository?.switchDemoUser(memberId);
   }
 
   Future<TaskStatus?> createStatus({
@@ -503,6 +523,7 @@ class WorkspaceController extends ChangeNotifier {
     required String assigneeId,
     required String statusId,
     required TaskPriority priority,
+    String? projectId,
     DateTime? dueDate,
   }) async {
     return _repository?.createTask(
@@ -511,6 +532,7 @@ class WorkspaceController extends ChangeNotifier {
       assigneeId: assigneeId,
       statusId: statusId,
       priority: priority,
+      projectId: projectId,
       dueDate: dueDate,
     );
   }
@@ -532,6 +554,117 @@ class WorkspaceController extends ChangeNotifier {
     required String content,
   }) async {
     return _repository?.addTaskComment(taskId: taskId, content: content);
+  }
+
+  Future<TeamAnnouncement?> createAnnouncement({
+    required String title,
+    required String body,
+  }) async {
+    return _repository?.createAnnouncement(title: title, body: body);
+  }
+
+  Future<void> deleteAnnouncement(String announcementId) async {
+    await _repository?.deleteAnnouncement(announcementId);
+  }
+
+  Future<void> markNotificationRead(String notificationId) async {
+    await _repository?.markNotificationRead(notificationId);
+  }
+
+  Future<void> markAllNotificationsRead() async {
+    await _repository?.markAllNotificationsRead();
+  }
+
+  Future<void> clearReadNotifications() async {
+    await _repository?.clearReadNotifications();
+  }
+
+  Future<ProjectSpace?> createProject({
+    required String name,
+    required String description,
+    required int colorHex,
+    bool createStarterFolders = true,
+  }) async {
+    return _repository?.createProject(
+      name: name,
+      description: description,
+      colorHex: colorHex,
+      createStarterFolders: createStarterFolders,
+    );
+  }
+
+  Future<void> deleteProject(String projectId) async {
+    await _repository?.deleteProject(projectId);
+  }
+
+  Future<ProjectFolder?> createProjectFolder({
+    required String projectId,
+    required String name,
+    required String description,
+    required int colorHex,
+    required String iconKey,
+  }) async {
+    return _repository?.createProjectFolder(
+      projectId: projectId,
+      name: name,
+      description: description,
+      colorHex: colorHex,
+      iconKey: iconKey,
+    );
+  }
+
+  Future<void> deleteProjectFolder(String folderId) async {
+    await _repository?.deleteProjectFolder(folderId);
+  }
+
+  Future<ProjectItem?> createProjectItem({
+    required String projectId,
+    required String folderId,
+    required String title,
+    required String content,
+    required String categoryTag,
+  }) async {
+    return _repository?.createProjectItem(
+      projectId: projectId,
+      folderId: folderId,
+      title: title,
+      content: content,
+      categoryTag: categoryTag,
+    );
+  }
+
+  Future<void> updateProjectItem(ProjectItem item) async {
+    await _repository?.updateProjectItem(item);
+  }
+
+  Future<void> toggleProjectItemUpvote(String itemId) async {
+    await _repository?.toggleProjectItemUpvote(itemId);
+  }
+
+  Future<void> deleteProjectItem(String itemId) async {
+    await _repository?.deleteProjectItem(itemId);
+  }
+
+  Future<ProjectItemComment?> addProjectItemComment({
+    required String itemId,
+    required String content,
+  }) async {
+    return _repository?.addProjectItemComment(itemId: itemId, content: content);
+  }
+
+  Future<void> sendTestNotification() async {
+    await NotificationService.instance.dispatch(
+      AppNotification(
+        id: 'test-${DateTime.now().millisecondsSinceEpoch}',
+        recipientId: currentUser?.id ?? 'self',
+        type: NotificationType.announcement,
+        title: 'TeamPulse Alerts Active',
+        body:
+            'Push & popup notifications are enabled for messages, announcements, and tasks.',
+        isRead: true,
+        createdAt: DateTime.now(),
+      ),
+    );
   }
 
   Future<ChatChannel?> openOrCreateDirectChannel(String otherMemberId) async {
@@ -612,14 +745,12 @@ class WorkspaceController extends ChangeNotifier {
     await _repository?.deleteFile(fileId);
   }
 
-  Future<void> resetDemoData() async {
-    await _repository?.resetDemoData();
-  }
-
   @override
   void dispose() {
     _authSub?.cancel();
     _snapshotSub?.cancel();
+    _connectionSub?.cancel();
+    _typingSub?.cancel();
     _repository?.dispose();
     super.dispose();
   }

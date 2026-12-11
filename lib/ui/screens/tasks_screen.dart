@@ -59,27 +59,27 @@ class _TasksScreenState extends State<TasksScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Team Tasks'),
+        title: Text('Team Tasks'),
         actions: [
           TextButton.icon(
             onPressed: () => showManageStatusesSheet(context, controller),
-            icon: const Icon(Icons.tune_rounded, size: 18),
-            label: const Text('Statuses'),
+            icon: Icon(Icons.tune_rounded, size: 18),
+            label: Text('Statuses'),
           ),
-          const SizedBox(width: 4),
+          SizedBox(width: 4),
         ],
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => showCreateTaskSheet(context, controller: controller),
-        backgroundColor: AppColors.primary,
+        backgroundColor: context.colors.primaryButton,
         foregroundColor: Colors.white,
-        icon: const Icon(Icons.add_task_rounded),
+        icon: Icon(Icons.add_task_rounded),
         label: Text(controller.isLeader ? 'Assign Task' : 'New Task'),
       ),
       body: Column(
         children: [
           Container(
-            color: AppColors.surface,
+            color: context.colors.surface,
             padding: const EdgeInsets.fromLTRB(16, 6, 16, 12),
             child: Column(
               children: [
@@ -180,7 +180,7 @@ class _TasksScreenState extends State<TasksScreen> {
                             label: Text('${st.name} ($count)'),
                             selectedColor: st.color.withValues(alpha: 0.14),
                             side: BorderSide(
-                              color: selected ? st.color : AppColors.border,
+                              color: selected ? st.color : context.colors.border,
                             ),
                             onSelected: (_) {
                               setState(() {
@@ -196,95 +196,106 @@ class _TasksScreenState extends State<TasksScreen> {
               ],
             ),
           ),
-          const Divider(),
+          Divider(),
           Expanded(
-            child: tasks.isEmpty
-                ? Center(
-                    child: Padding(
+            child: RefreshIndicator(
+              onRefresh: controller.refreshWorkspace,
+              child: tasks.isEmpty
+                  ? ListView(
+                      physics: AlwaysScrollableScrollPhysics(),
                       padding: const EdgeInsets.all(32),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.checklist_rounded,
-                            size: 46,
-                            color: AppColors.inkMuted.withValues(alpha: 0.5),
-                          ),
-                          const SizedBox(height: 12),
-                          const Text(
-                            'No tasks match this filter',
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w600,
-                              color: AppColors.ink,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          const Text(
-                            'Try another status filter or assign a new task.',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontSize: 13,
-                              color: AppColors.inkMuted,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  )
-                : ListView.separated(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
-                    itemCount: tasks.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 10),
-                    itemBuilder: (context, index) {
-                      final task = tasks[index];
-                      final status = controller.statusById(task.statusId) ??
-                          statuses.first;
-                      final assignee = controller.memberById(task.assigneeId);
-                      final canChange = controller.canModifyTaskStatus(task);
-
-                      return TaskCard(
-                        task: task,
-                        status: status,
-                        assignee: assignee,
-                        canChangeStatus: canChange,
-                        commentCount: controller.commentsForTask(task.id).length,
-                        fileCount: controller.filesForTask(task.id).length,
-                        onTap: () {
-                          Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => TaskDetailScreen(
-                                controller: controller,
-                                taskId: task.id,
-                              ),
-                            ),
-                          );
-                        },
-                        onChangeStatusTap: () => showStatusPickerSheet(
-                          context,
-                          controller: controller,
-                          task: task,
+                      children: [
+                        SizedBox(height: 64),
+                        Icon(
+                          Icons.checklist_rounded,
+                          size: 46,
+                          color: context.colors.inkMuted.withValues(alpha: 0.5),
                         ),
-                        onQuickComplete: doneStatus == null
-                            ? null
-                            : () async {
-                                await controller.updateTaskStatus(
-                                  task.id,
-                                  doneStatus.id,
-                                );
-                                if (context.mounted) {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(
-                                      content: Text(
-                                        'Marked "${task.title}" as ${doneStatus.name}',
-                                      ),
-                                    ),
+                        SizedBox(height: 12),
+                        Text(
+                          controller.tasks.isEmpty
+                              ? 'No tasks yet'
+                              : 'No tasks match this filter',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
+                            color: context.colors.ink,
+                          ),
+                        ),
+                        SizedBox(height: 4),
+                        Text(
+                          controller.tasks.isEmpty
+                              ? 'Tap "${controller.isLeader ? 'Assign Task' : 'New Task'}" below to create your first team task.'
+                              : 'Try another status filter or assign a new task.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: context.colors.inkMuted,
+                          ),
+                        ),
+                      ],
+                    )
+                  : ListView.separated(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
+                      itemCount: tasks.length,
+                      separatorBuilder: (_, _) => const SizedBox(height: 10),
+                      itemBuilder: (context, index) {
+                        final task = tasks[index];
+                        final status = controller.statusOrFallback(task.statusId);
+                        final assignee = controller.memberById(task.assigneeId);
+                        final project = task.projectId != null
+                            ? controller.projectById(task.projectId!)
+                            : null;
+                        final canChange = controller.canModifyTaskStatus(task);
+
+                        return TaskCard(
+                          task: task,
+                          status: status,
+                          assignee: assignee,
+                          canChangeStatus: canChange,
+                          projectName: project?.name,
+                          projectColor: project?.color,
+                          commentCount:
+                              controller.commentsForTask(task.id).length,
+                          fileCount: controller.filesForTask(task.id).length,
+                          onTap: () {
+                            Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => TaskDetailScreen(
+                                  controller: controller,
+                                  taskId: task.id,
+                                ),
+                              ),
+                            );
+                          },
+                          onChangeStatusTap: () => showStatusPickerSheet(
+                            context,
+                            controller: controller,
+                            task: task,
+                          ),
+                          onQuickComplete: doneStatus == null
+                              ? null
+                              : () async {
+                                  await controller.updateTaskStatus(
+                                    task.id,
+                                    doneStatus.id,
                                   );
-                                }
-                              },
-                      );
-                    },
-                  ),
+                                  if (context.mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text(
+                                          'Marked "${task.title}" as ${doneStatus.name}',
+                                        ),
+                                      ),
+                                    );
+                                  }
+                                },
+                        );
+                      },
+                    ),
+            ),
           ),
         ],
       ),

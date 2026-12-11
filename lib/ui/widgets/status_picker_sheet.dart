@@ -24,7 +24,7 @@ Future<void> showStatusPickerSheet(
             children: [
               Row(
                 children: [
-                  const Expanded(
+                  Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -33,7 +33,7 @@ Future<void> showStatusPickerSheet(
                           style: TextStyle(
                             fontSize: 18,
                             fontWeight: FontWeight.w700,
-                            color: AppColors.ink,
+                            color: context.colors.ink,
                           ),
                         ),
                         SizedBox(height: 2),
@@ -41,7 +41,7 @@ Future<void> showStatusPickerSheet(
                           'Choose any status or create a custom one.',
                           style: TextStyle(
                             fontSize: 12.5,
-                            color: AppColors.inkMuted,
+                            color: context.colors.inkMuted,
                           ),
                         ),
                       ],
@@ -69,7 +69,7 @@ Future<void> showStatusPickerSheet(
                     return Material(
                       color: selected
                           ? status.color.withValues(alpha: 0.1)
-                          : AppColors.surface,
+                          : context.colors.surface,
                       borderRadius: BorderRadius.circular(12),
                       child: InkWell(
                         borderRadius: BorderRadius.circular(12),
@@ -97,13 +97,13 @@ Future<void> showStatusPickerSheet(
                             border: Border.all(
                               color: selected
                                   ? status.color
-                                  : AppColors.border,
+                                  : context.colors.border,
                             ),
                           ),
                           child: Row(
                             children: [
                               Icon(status.icon, color: status.color, size: 20),
-                              const SizedBox(width: 12),
+                              SizedBox(width: 12),
                               Expanded(
                                 child: Text(
                                   status.name,
@@ -112,7 +112,7 @@ Future<void> showStatusPickerSheet(
                                     fontWeight: selected
                                         ? FontWeight.w700
                                         : FontWeight.w500,
-                                    color: AppColors.ink,
+                                    color: context.colors.ink,
                                   ),
                                 ),
                               ),
@@ -123,15 +123,15 @@ Future<void> showStatusPickerSheet(
                                     vertical: 2,
                                   ),
                                   decoration: BoxDecoration(
-                                    color: AppColors.successSoft,
+                                    color: context.colors.successSoft,
                                     borderRadius: BorderRadius.circular(6),
                                   ),
-                                  child: const Text(
+                                  child: Text(
                                     'Completed',
                                     style: TextStyle(
                                       fontSize: 10.5,
                                       fontWeight: FontWeight.w600,
-                                      color: AppColors.success,
+                                      color: context.colors.success,
                                     ),
                                   ),
                                 ),

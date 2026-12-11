@@ -85,14 +85,14 @@ class _FilesScreenState extends State<FilesScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Shared Files'),
+        title: Text('Shared Files'),
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _uploading ? null : _uploadNewFile,
-        backgroundColor: AppColors.primary,
+        backgroundColor: context.colors.primaryButton,
         foregroundColor: Colors.white,
         icon: _uploading
-            ? const SizedBox(
+            ? SizedBox(
                 width: 18,
                 height: 18,
                 child: CircularProgressIndicator(
@@ -100,25 +100,25 @@ class _FilesScreenState extends State<FilesScreen> {
                   color: Colors.white,
                 ),
               )
-            : const Icon(Icons.upload_file_rounded),
-        label: const Text('Share File'),
+            : Icon(Icons.upload_file_rounded),
+        label: Text('Share File'),
       ),
       body: Column(
         children: [
           Container(
-            color: AppColors.surface,
+            color: context.colors.surface,
             padding: const EdgeInsets.fromLTRB(16, 6, 16, 12),
             child: Column(
               children: [
                 TextField(
                   onChanged: (v) => setState(() => _search = v),
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     hintText: 'Search files or team members...',
                     prefixIcon: Icon(Icons.search_rounded, size: 20),
                     isDense: true,
                   ),
                 ),
-                const SizedBox(height: 10),
+                SizedBox(height: 10),
                 SizedBox(
                   height: 36,
                   child: ListView(
@@ -135,72 +135,74 @@ class _FilesScreenState extends State<FilesScreen> {
               ],
             ),
           ),
-          const Divider(),
+          Divider(),
           Expanded(
-            child: files.isEmpty
-                ? Center(
-                    child: Padding(
+            child: RefreshIndicator(
+              onRefresh: widget.controller.refreshWorkspace,
+              child: files.isEmpty
+                  ? ListView(
+                      physics: AlwaysScrollableScrollPhysics(),
                       padding: const EdgeInsets.all(32),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.folder_open_rounded,
-                            size: 46,
-                            color: AppColors.inkMuted.withValues(alpha: 0.5),
+                      children: [
+                        SizedBox(height: 64),
+                        Icon(
+                          Icons.folder_open_rounded,
+                          size: 46,
+                          color: context.colors.inkMuted.withValues(alpha: 0.5),
+                        ),
+                        SizedBox(height: 12),
+                        Text(
+                          'No shared files yet',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
+                            color: context.colors.ink,
                           ),
-                          const SizedBox(height: 12),
-                          const Text(
-                            'No shared files yet',
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w600,
-                              color: AppColors.ink,
-                            ),
+                        ),
+                        SizedBox(height: 4),
+                        Text(
+                          'Tap "Share File" below or attach files inside Team Chat and Tasks.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: context.colors.inkMuted,
                           ),
-                          const SizedBox(height: 4),
-                          const Text(
-                            'Tap "Share File" below or attach files inside Team Chat and Tasks.',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontSize: 13,
-                              color: AppColors.inkMuted,
-                            ),
-                          ),
-                        ],
-                      ),
+                        ),
+                      ],
+                    )
+                  : ListView.separated(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
+                      itemCount: files.length,
+                      separatorBuilder: (_, _) => const SizedBox(height: 10),
+                      itemBuilder: (context, index) {
+                        final file = files[index];
+                        final uploader =
+                            widget.controller.memberById(file.uploadedById);
+                        final canDelete = widget.controller.isLeader ||
+                            file.uploadedById == meId;
+
+                        String? contextTag;
+                        if (file.taskId != null) {
+                          contextTag = 'Task';
+                        } else if (file.channelId != null) {
+                          contextTag = 'Chat';
+                        }
+
+                        return FileCard(
+                          file: file,
+                          uploaderName: uploader?.fullName ?? 'Member',
+                          subtitleTag: contextTag,
+                          onDelete: canDelete
+                              ? () async {
+                                  await widget.controller.deleteFile(file.id);
+                                }
+                              : null,
+                        );
+                      },
                     ),
-                  )
-                : ListView.separated(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
-                    itemCount: files.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 10),
-                    itemBuilder: (context, index) {
-                      final file = files[index];
-                      final uploader =
-                          widget.controller.memberById(file.uploadedById);
-                      final canDelete = widget.controller.isLeader ||
-                          file.uploadedById == meId;
-
-                      String? contextTag;
-                      if (file.taskId != null) {
-                        contextTag = 'Task';
-                      } else if (file.channelId != null) {
-                        contextTag = 'Chat';
-                      }
-
-                      return FileCard(
-                        file: file,
-                        uploaderName: uploader?.fullName ?? 'Member',
-                        subtitleTag: contextTag,
-                        onDelete: canDelete
-                            ? () async {
-                                await widget.controller.deleteFile(file.id);
-                              }
-                            : null,
-                      );
-                    },
-                  ),
+            ),
           ),
         ],
       ),

@@ -106,6 +106,97 @@ alter table public.messages
 alter table public.messages
   add column if not exists voice_duration_seconds int null;
 
+-- 8. Team Announcements (Leader broadcasts to the whole team)
+create table if not exists public.announcements (
+  id uuid primary key default gen_random_uuid(),
+  title text not null,
+  body text not null,
+  created_by_id uuid not null references public.profiles(id) on delete cascade,
+  is_pinned boolean not null default true,
+  created_at timestamptz not null default now()
+);
+
+-- 9. Notifications Inbox & Push Trigger Table
+create table if not exists public.notifications (
+  id uuid primary key default gen_random_uuid(),
+  recipient_id uuid not null references public.profiles(id) on delete cascade,
+  actor_id uuid null references public.profiles(id) on delete set null,
+  type text not null default 'message' check (
+    type in ('message', 'voice', 'announcement', 'task_assigned', 'task_status', 'task_comment', 'file_shared')
+  ),
+  title text not null,
+  body text not null,
+  reference_id text null,
+  is_read boolean not null default false,
+  created_at timestamptz not null default now()
+);
+
+-- 10. Device Push Tokens (for remote background push notifications via Edge Function)
+create table if not exists public.device_tokens (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  token text not null unique,
+  platform text not null default 'android' check (platform in ('android', 'ios', 'web')),
+  updated_at timestamptz not null default now()
+);
+
+-- 11. Project Spaces (Per-Project Ideas, Folders, Discussions & Tasks)
+create table if not exists public.projects (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  description text not null default '',
+  color_hex bigint not null default 4282595530,
+  created_by_id uuid not null references public.profiles(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+-- Link tasks optionally to a Project Space
+alter table public.tasks
+  add column if not exists project_id uuid null references public.projects(id) on delete set null;
+
+-- 12. Project Folders (e.g. Future Ideas, Discussions, Architecture, Specs...)
+create table if not exists public.project_folders (
+  id uuid primary key default gen_random_uuid(),
+  project_id uuid not null references public.projects(id) on delete cascade,
+  name text not null,
+  description text not null default '',
+  color_hex bigint not null default 4282595530,
+  icon_key text not null default 'folder',
+  created_by_id uuid not null references public.profiles(id) on delete cascade,
+  created_at timestamptz not null default now()
+);
+
+-- 13. Project Ideas / Discussion Items inside Folders
+create table if not exists public.project_items (
+  id uuid primary key default gen_random_uuid(),
+  project_id uuid not null references public.projects(id) on delete cascade,
+  folder_id uuid not null references public.project_folders(id) on delete cascade,
+  title text not null,
+  content text not null default '',
+  category_tag text not null default 'Future Idea',
+  upvoter_ids uuid[] not null default '{}',
+  created_by_id uuid not null references public.profiles(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+-- 14. Discussion Replies on Project Ideas/Items
+create table if not exists public.project_item_comments (
+  id uuid primary key default gen_random_uuid(),
+  item_id uuid not null references public.project_items(id) on delete cascade,
+  author_id uuid not null references public.profiles(id) on delete cascade,
+  content text not null,
+  created_at timestamptz not null default now()
+);
+
+-- Ensure notifications.type check includes 'project_update'
+alter table public.notifications drop constraint if exists notifications_type_check;
+alter table public.notifications
+  add constraint notifications_type_check check (
+    type in ('message', 'voice', 'announcement', 'task_assigned', 'task_status', 'task_comment', 'file_shared', 'project_update')
+  );
+
 -- ============================================================================
 -- Seed Default Task Statuses & General Team Channel
 -- ============================================================================
@@ -191,6 +282,13 @@ alter table public.task_comments enable row level security;
 alter table public.channels enable row level security;
 alter table public.shared_files enable row level security;
 alter table public.messages enable row level security;
+alter table public.announcements enable row level security;
+alter table public.notifications enable row level security;
+alter table public.device_tokens enable row level security;
+alter table public.projects enable row level security;
+alter table public.project_folders enable row level security;
+alter table public.project_items enable row level security;
+alter table public.project_item_comments enable row level security;
 
 -- Helper: check if current user is a team leader
 create or replace function public.is_team_leader()
@@ -296,6 +394,88 @@ create policy "Users can send messages"
   on public.messages for insert to authenticated
   with check (sender_id = auth.uid());
 
+-- Announcements: Everyone can view; team leaders can post/delete
+drop policy if exists "Team can view announcements" on public.announcements;
+create policy "Team can view announcements"
+  on public.announcements for select to authenticated using (true);
+
+drop policy if exists "Leaders can create announcements" on public.announcements;
+create policy "Leaders can create announcements"
+  on public.announcements for insert to authenticated
+  with check (created_by_id = auth.uid() and public.is_team_leader());
+
+drop policy if exists "Leaders can delete announcements" on public.announcements;
+create policy "Leaders can delete announcements"
+  on public.announcements for delete to authenticated
+  using (public.is_team_leader());
+
+-- Notifications: Recipients view & mark read; any teammate can create notifications for teammates
+drop policy if exists "Users view own notifications" on public.notifications;
+create policy "Users view own notifications"
+  on public.notifications for select to authenticated
+  using (recipient_id = auth.uid());
+
+drop policy if exists "Team can create notifications" on public.notifications;
+create policy "Team can create notifications"
+  on public.notifications for insert to authenticated
+  with check (actor_id = auth.uid() or actor_id is null);
+
+drop policy if exists "Users can mark own notifications read" on public.notifications;
+create policy "Users can mark own notifications read"
+  on public.notifications for update to authenticated
+  using (recipient_id = auth.uid())
+  with check (recipient_id = auth.uid());
+
+drop policy if exists "Users can delete own notifications" on public.notifications;
+create policy "Users can delete own notifications"
+  on public.notifications for delete to authenticated
+  using (recipient_id = auth.uid());
+
+-- Device Tokens: Users manage their own push tokens
+drop policy if exists "Users manage own device tokens" on public.device_tokens;
+create policy "Users manage own device tokens"
+  on public.device_tokens for all to authenticated
+  using (user_id = auth.uid())
+  with check (user_id = auth.uid());
+
+-- Project Spaces, Folders, Ideas & Discussions: Full team collaboration
+drop policy if exists "Team can view projects" on public.projects;
+create policy "Team can view projects"
+  on public.projects for select to authenticated using (true);
+
+drop policy if exists "Team can create projects" on public.projects;
+create policy "Team can create projects"
+  on public.projects for insert to authenticated
+  with check (created_by_id = auth.uid());
+
+drop policy if exists "Creator or leader can update projects" on public.projects;
+create policy "Creator or leader can update projects"
+  on public.projects for update to authenticated
+  using (created_by_id = auth.uid() or public.is_team_leader())
+  with check (created_by_id = auth.uid() or public.is_team_leader());
+
+drop policy if exists "Creator or leader can delete projects" on public.projects;
+create policy "Creator or leader can delete projects"
+  on public.projects for delete to authenticated
+  using (created_by_id = auth.uid() or public.is_team_leader());
+
+drop policy if exists "Team can manage project folders" on public.project_folders;
+create policy "Team can manage project folders"
+  on public.project_folders for all to authenticated using (true) with check (true);
+
+drop policy if exists "Team can manage project items" on public.project_items;
+create policy "Team can manage project items"
+  on public.project_items for all to authenticated using (true) with check (true);
+
+drop policy if exists "Team can view project item comments" on public.project_item_comments;
+create policy "Team can view project item comments"
+  on public.project_item_comments for select to authenticated using (true);
+
+drop policy if exists "Team can insert project item comments" on public.project_item_comments;
+create policy "Team can insert project item comments"
+  on public.project_item_comments for insert to authenticated
+  with check (author_id = auth.uid());
+
 -- ============================================================================
 -- Storage Bucket for Team Files
 -- ============================================================================
@@ -332,7 +512,13 @@ begin
     'task_comments',
     'channels',
     'shared_files',
-    'messages'
+    'messages',
+    'announcements',
+    'notifications',
+    'projects',
+    'project_folders',
+    'project_items',
+    'project_item_comments'
   ] loop
     if not exists (
       select 1 from pg_publication_tables

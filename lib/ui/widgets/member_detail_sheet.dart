@@ -43,7 +43,7 @@ Future<void> showMemberDetailSheet(
                     Row(
                       children: [
                         MemberAvatar(member: freshMember, radius: 26),
-                        const SizedBox(width: 14),
+                        SizedBox(width: 14),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -53,24 +53,24 @@ Future<void> showMemberDetailSheet(
                                   Flexible(
                                     child: Text(
                                       freshMember.fullName,
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         fontSize: 18,
                                         fontWeight: FontWeight.w700,
-                                        color: AppColors.ink,
+                                        color: context.colors.ink,
                                       ),
                                       overflow: TextOverflow.ellipsis,
                                     ),
                                   ),
-                                  const SizedBox(width: 8),
+                                  SizedBox(width: 8),
                                   RoleBadge(role: freshMember.role),
                                 ],
                               ),
-                              const SizedBox(height: 2),
+                              SizedBox(height: 2),
                               Text(
                                 '${freshMember.title} • ${freshMember.email}',
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 12.5,
-                                  color: AppColors.inkMuted,
+                                  color: context.colors.inkMuted,
                                 ),
                                 overflow: TextOverflow.ellipsis,
                               ),
@@ -79,14 +79,14 @@ Future<void> showMemberDetailSheet(
                         ),
                       ],
                     ),
-                    const SizedBox(height: 14),
+                    SizedBox(height: 14),
                     Container(
                       width: double.infinity,
                       padding: const EdgeInsets.all(14),
                       decoration: BoxDecoration(
-                        color: AppColors.canvas,
+                        color: context.colors.canvas,
                         borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: AppColors.border),
+                        border: Border.all(color: context.colors.border),
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -94,25 +94,25 @@ Future<void> showMemberDetailSheet(
                           Row(
                             children: [
                               PresenceBadge(presence: freshMember.presence),
-                              const Spacer(),
+                              Spacer(),
                               Text(
                                 'Updated ${AppFormatters.relativeTime(freshMember.updatedAt)}',
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 11.5,
-                                  color: AppColors.inkMuted,
+                                  color: context.colors.inkMuted,
                                 ),
                               ),
                             ],
                           ),
-                          const SizedBox(height: 8),
+                          SizedBox(height: 8),
                           Text(
                             freshMember.currentActivity.isNotEmpty
                                 ? freshMember.currentActivity
                                 : 'No current activity note set.',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.w500,
-                              color: AppColors.ink,
+                              color: context.colors.ink,
                             ),
                           ),
                         ],
@@ -182,27 +182,27 @@ Future<void> showMemberDetailSheet(
                             freshMember.isLeader
                                 ? 'Change Role to Team Member'
                                 : 'Promote to Team Leader',
-                            style: const TextStyle(fontSize: 13),
+                            style: TextStyle(fontSize: 13),
                           ),
                         ),
                       ),
                     ],
-                    const SizedBox(height: 12),
+                    SizedBox(height: 12),
                     Text(
                       'Assigned Tasks (${tasks.length})',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 14.5,
                         fontWeight: FontWeight.w700,
-                        color: AppColors.ink,
+                        color: context.colors.ink,
                       ),
                     ),
-                    const SizedBox(height: 8),
+                    SizedBox(height: 8),
                     if (tasks.isEmpty)
-                      const Padding(
+                      Padding(
                         padding: EdgeInsets.symmetric(vertical: 12),
                         child: Text(
                           'No tasks assigned yet.',
-                          style: TextStyle(color: AppColors.inkMuted),
+                          style: TextStyle(color: context.colors.inkMuted),
                         ),
                       )
                     else
@@ -222,7 +222,7 @@ Future<void> showMemberDetailSheet(
                               ),
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(12),
-                                side: const BorderSide(color: AppColors.border),
+                                side: BorderSide(color: context.colors.border),
                               ),
                               title: Text(
                                 t.title,

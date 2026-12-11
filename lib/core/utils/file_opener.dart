@@ -49,16 +49,19 @@ class FileHelper {
     };
   }
 
-  static Color colorForFile(SharedFile file) {
-    if (file.isImage) return const Color(0xFF7C3AED);
-    if (file.isAudio) return const Color(0xFF0D9488);
-    return switch (file.extension) {
-      'pdf' => const Color(0xFFDC2626),
-      'xls' || 'xlsx' || 'csv' => const Color(0xFF059669),
-      'doc' || 'docx' || 'md' || 'txt' => const Color(0xFF2563EB),
-      'zip' || 'rar' => const Color(0xFFD97706),
-      _ => AppColors.primary,
-    };
+  static Color colorForFile(SharedFile file, {bool isDark = false}) {
+    final base = file.isImage
+        ? const Color(0xFF7C3AED)
+        : file.isAudio
+            ? const Color(0xFF0D9488)
+            : switch (file.extension) {
+                'pdf' => const Color(0xFFDC2626),
+                'xls' || 'xlsx' || 'csv' => const Color(0xFF059669),
+                'doc' || 'docx' || 'md' || 'txt' => const Color(0xFF2563EB),
+                'zip' || 'rar' => const Color(0xFFD97706),
+                _ => const Color(0xFF4338CA),
+              };
+    return isDark ? Color.lerp(base, Colors.white, 0.25)! : base;
   }
 
   static Future<void> openFilePreview(
@@ -71,6 +74,8 @@ class FileHelper {
       isScrollControlled: true,
       showDragHandle: true,
       builder: (ctx) {
+        final c = ctx.colors;
+        final accent = colorForFile(file, isDark: ctx.isDarkMode);
         return SafeArea(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
@@ -84,13 +89,10 @@ class FileHelper {
                       width: 44,
                       height: 44,
                       decoration: BoxDecoration(
-                        color: colorForFile(file).withValues(alpha: 0.12),
+                        color: accent.withValues(alpha: 0.16),
                         borderRadius: BorderRadius.circular(12),
                       ),
-                      child: Icon(
-                        iconForFile(file),
-                        color: colorForFile(file),
-                      ),
+                      child: Icon(iconForFile(file), color: accent),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
@@ -99,10 +101,10 @@ class FileHelper {
                         children: [
                           Text(
                             file.name,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.w700,
-                              color: AppColors.ink,
+                              color: c.ink,
                             ),
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
@@ -110,9 +112,9 @@ class FileHelper {
                           const SizedBox(height: 2),
                           Text(
                             '${AppFormatters.fileSize(file.sizeBytes)} • Shared by $uploaderName • ${AppFormatters.relativeTime(file.createdAt)}',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 12.5,
-                              color: AppColors.inkMuted,
+                              color: c.inkMuted,
                             ),
                           ),
                         ],
@@ -129,7 +131,7 @@ class FileHelper {
                       child: Image.network(
                         file.url!,
                         fit: BoxFit.contain,
-                        errorBuilder: (_, _, _) => _metadataBox(file),
+                        errorBuilder: (_, _, _) => _metadataBox(ctx, file),
                       ),
                     ),
                   )
@@ -140,24 +142,24 @@ class FileHelper {
                     constraints: const BoxConstraints(maxHeight: 260),
                     padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
-                      color: AppColors.canvas,
+                      color: c.canvas,
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: AppColors.border),
+                      border: Border.all(color: c.border),
                     ),
                     child: SingleChildScrollView(
                       child: SelectableText(
                         file.textPreview!,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontFamily: 'monospace',
                           fontSize: 12.5,
                           height: 1.45,
-                          color: AppColors.ink,
+                          color: c.ink,
                         ),
                       ),
                     ),
                   )
                 else
-                  _metadataBox(file),
+                  _metadataBox(ctx, file),
                 const SizedBox(height: 18),
                 Row(
                   children: [
@@ -194,32 +196,33 @@ class FileHelper {
     );
   }
 
-  static Widget _metadataBox(SharedFile file) {
+  static Widget _metadataBox(BuildContext context, SharedFile file) {
+    final c = context.colors;
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: AppColors.canvas,
+        color: c.canvas,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(color: c.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             'Type: ${file.mimeType}',
-            style: const TextStyle(fontSize: 13, color: AppColors.ink),
+            style: TextStyle(fontSize: 13, color: c.ink),
           ),
           const SizedBox(height: 4),
           Text(
             'Size: ${AppFormatters.fileSize(file.sizeBytes)}',
-            style: const TextStyle(fontSize: 13, color: AppColors.ink),
+            style: TextStyle(fontSize: 13, color: c.ink),
           ),
           if (file.localPath != null && file.localPath!.isNotEmpty) ...[
             const SizedBox(height: 4),
             Text(
               'Stored locally: ${file.localPath}',
-              style: const TextStyle(fontSize: 12, color: AppColors.inkMuted),
+              style: TextStyle(fontSize: 12, color: c.inkMuted),
             ),
           ],
         ],

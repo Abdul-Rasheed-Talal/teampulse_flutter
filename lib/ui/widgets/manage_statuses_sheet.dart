@@ -75,18 +75,18 @@ class _ManageStatusesSheetContentState
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
+                Text(
                   'Manage Task Statuses',
                   style: TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.w700,
-                    color: AppColors.ink,
+                    color: context.colors.ink,
                   ),
                 ),
-                const SizedBox(height: 4),
-                const Text(
+                SizedBox(height: 4),
+                Text(
                   'Your team can use any custom workflow status — e.g. Waiting for Client, QA Testing, On Hold, or Done (Successful).',
-                  style: TextStyle(fontSize: 12.5, color: AppColors.inkMuted),
+                  style: TextStyle(fontSize: 12.5, color: context.colors.inkMuted),
                 ),
                 const SizedBox(height: 14),
                 ...statuses.map((status) {
@@ -99,21 +99,21 @@ class _ManageStatusesSheetContentState
                         vertical: 10,
                       ),
                       decoration: BoxDecoration(
-                        color: AppColors.canvas,
+                        color: context.colors.canvas,
                         borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: AppColors.border),
+                        border: Border.all(color: context.colors.border),
                       ),
                       child: Row(
                         children: [
                           Icon(status.icon, color: status.color, size: 19),
-                          const SizedBox(width: 10),
+                          SizedBox(width: 10),
                           Expanded(
                             child: Text(
                               status.name,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 14,
                                 fontWeight: FontWeight.w600,
-                                color: AppColors.ink,
+                                color: context.colors.ink,
                               ),
                             ),
                           ),
@@ -124,15 +124,15 @@ class _ManageStatusesSheetContentState
                                 vertical: 2,
                               ),
                               decoration: BoxDecoration(
-                                color: AppColors.successSoft,
+                                color: context.colors.successSoft,
                                 borderRadius: BorderRadius.circular(6),
                               ),
-                              child: const Text(
+                              child: Text(
                                 'Done state',
                                 style: TextStyle(
                                   fontSize: 10.5,
                                   fontWeight: FontWeight.w600,
-                                  color: AppColors.success,
+                                  color: context.colors.success,
                                 ),
                               ),
                             ),
@@ -147,10 +147,10 @@ class _ManageStatusesSheetContentState
                                   fallbackStatusId: fallback.id,
                                 );
                               },
-                              icon: const Icon(
+                              icon: Icon(
                                 Icons.delete_outline_rounded,
                                 size: 18,
-                                color: AppColors.inkMuted,
+                                color: context.colors.inkMuted,
                               ),
                               tooltip: 'Remove status',
                             ),
@@ -159,33 +159,33 @@ class _ManageStatusesSheetContentState
                     ),
                   );
                 }),
-                const SizedBox(height: 12),
-                const Divider(),
-                const SizedBox(height: 14),
-                const Text(
+                SizedBox(height: 12),
+                Divider(),
+                SizedBox(height: 14),
+                Text(
                   'Add Custom Status',
                   style: TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w700,
-                    color: AppColors.ink,
+                    color: context.colors.ink,
                   ),
                 ),
-                const SizedBox(height: 10),
+                SizedBox(height: 10),
                 TextField(
                   controller: _nameCtrl,
                   textCapitalization: TextCapitalization.words,
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     labelText: 'Status name',
                     hintText: 'e.g., QA Testing, On Hold, Waiting Approval',
                   ),
                 ),
-                const SizedBox(height: 12),
-                const Text(
+                SizedBox(height: 12),
+                Text(
                   'Color',
                   style: TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w600,
-                    color: AppColors.inkMuted,
+                    color: context.colors.inkMuted,
                   ),
                 ),
                 const SizedBox(height: 8),
@@ -203,7 +203,7 @@ class _ManageStatusesSheetContentState
                           color: Color(hex),
                           shape: BoxShape.circle,
                           border: selected
-                              ? Border.all(color: AppColors.ink, width: 2.5)
+                              ? Border.all(color: context.colors.ink, width: 2.5)
                               : null,
                         ),
                         child: selected
@@ -217,13 +217,13 @@ class _ManageStatusesSheetContentState
                     );
                   }).toList(),
                 ),
-                const SizedBox(height: 12),
-                const Text(
+                SizedBox(height: 12),
+                Text(
                   'Icon',
                   style: TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w600,
-                    color: AppColors.inkMuted,
+                    color: context.colors.inkMuted,
                   ),
                 ),
                 const SizedBox(height: 8),
@@ -241,12 +241,12 @@ class _ManageStatusesSheetContentState
                         decoration: BoxDecoration(
                           color: selected
                               ? Color(_selectedColor).withValues(alpha: 0.14)
-                              : AppColors.canvas,
+                              : context.colors.canvas,
                           borderRadius: BorderRadius.circular(10),
                           border: Border.all(
                             color: selected
                                 ? Color(_selectedColor)
-                                : AppColors.border,
+                                : context.colors.border,
                           ),
                         ),
                         child: Icon(
@@ -254,7 +254,7 @@ class _ManageStatusesSheetContentState
                           size: 18,
                           color: selected
                               ? Color(_selectedColor)
-                              : AppColors.inkMuted,
+                              : context.colors.inkMuted,
                         ),
                       ),
                     );

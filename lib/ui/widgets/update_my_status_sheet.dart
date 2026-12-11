@@ -82,26 +82,26 @@ class _UpdateMyStatusContentState extends State<_UpdateMyStatusContent> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
+            Text(
               'Update Your Live Status',
               style: TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.w700,
-                color: AppColors.ink,
+                color: context.colors.ink,
               ),
             ),
-            const SizedBox(height: 4),
-            const Text(
+            SizedBox(height: 4),
+            Text(
               'Everyone on your team can see what you are working on.',
-              style: TextStyle(fontSize: 13, color: AppColors.inkMuted),
+              style: TextStyle(fontSize: 13, color: context.colors.inkMuted),
             ),
-            const SizedBox(height: 16),
-            const Text(
+            SizedBox(height: 16),
+            Text(
               'Availability',
               style: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
-                color: AppColors.ink,
+                color: context.colors.ink,
               ),
             ),
             const SizedBox(height: 8),
@@ -116,43 +116,43 @@ class _UpdateMyStatusContentState extends State<_UpdateMyStatusContent> {
                   avatar: Icon(
                     status.icon,
                     size: 16,
-                    color: selected ? status.color : AppColors.inkMuted,
+                    color: selected ? status.color : context.colors.inkMuted,
                   ),
                   label: Text(status.label),
                   selectedColor: status.color.withValues(alpha: 0.14),
                   side: BorderSide(
-                    color: selected ? status.color : AppColors.border,
+                    color: selected ? status.color : context.colors.border,
                   ),
                   onSelected: (_) => setState(() => _presence = status),
                 );
               }).toList(),
             ),
-            const SizedBox(height: 16),
-            const Text(
+            SizedBox(height: 16),
+            Text(
               'What are you doing right now?',
               style: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
-                color: AppColors.ink,
+                color: context.colors.ink,
               ),
             ),
-            const SizedBox(height: 8),
+            SizedBox(height: 8),
             TextField(
               controller: _activityCtrl,
               maxLines: 2,
               textCapitalization: TextCapitalization.sentences,
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 hintText: 'e.g., Working on login flow, Reviewing PRs...',
               ),
             ),
             if (myTasks.isNotEmpty) ...[
-              const SizedBox(height: 16),
-              const Text(
+              SizedBox(height: 16),
+              Text(
                 'Link an active task (optional)',
                 style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
-                  color: AppColors.ink,
+                  color: context.colors.ink,
                 ),
               ),
               const SizedBox(height: 8),

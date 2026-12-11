@@ -18,6 +18,8 @@ class TaskCard extends StatelessWidget {
     required this.onTap,
     required this.onChangeStatusTap,
     this.onQuickComplete,
+    this.projectName,
+    this.projectColor,
     this.commentCount = 0,
     this.fileCount = 0,
   });
@@ -29,11 +31,15 @@ class TaskCard extends StatelessWidget {
   final VoidCallback onTap;
   final VoidCallback onChangeStatusTap;
   final VoidCallback? onQuickComplete;
+  final String? projectName;
+  final Color? projectColor;
   final int commentCount;
   final int fileCount;
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colors;
+    final isDark = context.isDarkMode;
     final isOverdue = task.dueDate != null &&
         !status.isCompleted &&
         task.dueDate!.isBefore(
@@ -43,6 +49,12 @@ class TaskCard extends StatelessWidget {
             DateTime.now().day,
           ),
         );
+
+    final effectiveProjectColor = projectColor == null
+        ? c.primary
+        : (isDark
+            ? Color.lerp(projectColor!, Colors.white, 0.25)!
+            : projectColor!);
 
     return Card(
       child: InkWell(
@@ -71,9 +83,7 @@ class TaskCard extends StatelessWidget {
                         Icon(
                           Icons.calendar_today_rounded,
                           size: 12.5,
-                          color: isOverdue
-                              ? AppColors.danger
-                              : AppColors.inkMuted,
+                          color: isOverdue ? c.danger : c.inkMuted,
                         ),
                         const SizedBox(width: 4),
                         Text(
@@ -81,25 +91,57 @@ class TaskCard extends StatelessWidget {
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w500,
-                            color: isOverdue
-                                ? AppColors.danger
-                                : AppColors.inkMuted,
+                            color: isOverdue ? c.danger : c.inkMuted,
                           ),
                         ),
                       ],
                     ),
                 ],
               ),
+              if (projectName != null) ...[
+                const SizedBox(height: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: effectiveProjectColor.withValues(
+                      alpha: isDark ? 0.2 : 0.1,
+                    ),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.workspaces_outline,
+                        size: 12,
+                        color: effectiveProjectColor,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        projectName!,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: effectiveProjectColor,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
               const SizedBox(height: 10),
               Text(
                 task.title,
                 style: TextStyle(
                   fontSize: 15.5,
                   fontWeight: FontWeight.w700,
-                  color: AppColors.ink,
+                  color: c.ink,
                   decoration:
                       status.isCompleted ? TextDecoration.lineThrough : null,
-                  decorationColor: AppColors.inkMuted,
+                  decorationColor: c.inkMuted,
                 ),
               ),
               if (task.description.isNotEmpty) ...[
@@ -108,10 +150,10 @@ class TaskCard extends StatelessWidget {
                   task.description,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 13,
                     height: 1.4,
-                    color: AppColors.inkMuted,
+                    color: c.inkMuted,
                   ),
                 ),
               ],
@@ -130,44 +172,38 @@ class TaskCard extends StatelessWidget {
                         assignee!.fullName,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w600,
-                          color: AppColors.ink,
+                          color: c.ink,
                         ),
                       ),
                     ),
                   ] else
                     const Spacer(),
                   if (fileCount > 0) ...[
-                    const Icon(
+                    Icon(
                       Icons.attach_file_rounded,
                       size: 14,
-                      color: AppColors.inkMuted,
+                      color: c.inkMuted,
                     ),
                     const SizedBox(width: 2),
                     Text(
                       '$fileCount',
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: AppColors.inkMuted,
-                      ),
+                      style: TextStyle(fontSize: 12, color: c.inkMuted),
                     ),
                     const SizedBox(width: 10),
                   ],
                   if (commentCount > 0) ...[
-                    const Icon(
+                    Icon(
                       Icons.chat_bubble_outline_rounded,
                       size: 14,
-                      color: AppColors.inkMuted,
+                      color: c.inkMuted,
                     ),
                     const SizedBox(width: 3),
                     Text(
                       '$commentCount',
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: AppColors.inkMuted,
-                      ),
+                      style: TextStyle(fontSize: 12, color: c.inkMuted),
                     ),
                     const SizedBox(width: 10),
                   ],
@@ -177,8 +213,8 @@ class TaskCard extends StatelessWidget {
                     TextButton.icon(
                       onPressed: onQuickComplete,
                       style: TextButton.styleFrom(
-                        foregroundColor: AppColors.success,
-                        backgroundColor: AppColors.successSoft,
+                        foregroundColor: c.success,
+                        backgroundColor: c.successSoft,
                         padding: const EdgeInsets.symmetric(
                           horizontal: 10,
                           vertical: 5,

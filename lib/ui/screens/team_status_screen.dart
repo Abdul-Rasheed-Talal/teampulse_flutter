@@ -4,13 +4,14 @@ import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
 import '../../models/team_member.dart';
 import '../../state/workspace_controller.dart';
-import '../widgets/add_member_sheet.dart';
+import '../widgets/create_announcement_sheet.dart';
 import '../widgets/create_task_sheet.dart';
 import '../widgets/member_avatar.dart';
 import '../widgets/member_detail_sheet.dart';
 import '../widgets/status_badge.dart';
 import '../widgets/update_my_status_sheet.dart';
 import 'chat_room_screen.dart';
+import 'notifications_screen.dart';
 import 'settings_screen.dart';
 
 class TeamStatusScreen extends StatelessWidget {
@@ -35,15 +36,13 @@ class TeamStatusScreen extends StatelessWidget {
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('Team Pulse'),
+            Text('TeamPulse'),
             Text(
-              controller.isLiveCloud
-                  ? 'Supabase Live Sync'
-                  : 'Local Workspace • ${me?.fullName ?? ""}',
-              style: const TextStyle(
+              me != null ? '${me.fullName} • ${me.role.label}' : 'Team Workspace',
+              style: TextStyle(
                 fontSize: 11.5,
                 fontWeight: FontWeight.w500,
-                color: AppColors.inkMuted,
+                color: context.colors.inkMuted,
               ),
             ),
           ],
@@ -51,10 +50,30 @@ class TeamStatusScreen extends StatelessWidget {
         actions: [
           if (controller.isLeader)
             IconButton(
-              onPressed: () => showAddMemberSheet(context, controller),
-              icon: const Icon(Icons.person_add_alt_1_outlined),
-              tooltip: 'Add / Invite Member',
+              onPressed: () =>
+                  showCreateAnnouncementSheet(context, controller),
+              icon: const Icon(Icons.campaign_outlined),
+              tooltip: 'Post Team Announcement',
             ),
+          IconButton(
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => NotificationsScreen(controller: controller),
+                ),
+              );
+            },
+            icon: Badge(
+              isLabelVisible: controller.unreadNotificationCount > 0,
+              label: Text(
+                controller.unreadNotificationCount > 9
+                    ? '9+'
+                    : '${controller.unreadNotificationCount}',
+              ),
+              child: const Icon(Icons.notifications_outlined),
+            ),
+            tooltip: 'Notifications',
+          ),
           IconButton(
             onPressed: () {
               Navigator.of(context).push(
@@ -63,14 +82,17 @@ class TeamStatusScreen extends StatelessWidget {
                 ),
               );
             },
-            icon: const Icon(Icons.settings_outlined),
+            icon: Icon(Icons.settings_outlined),
             tooltip: 'Workspace Settings',
           ),
-          const SizedBox(width: 4),
+          SizedBox(width: 4),
         ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
+      body: RefreshIndicator(
+        onRefresh: controller.refreshWorkspace,
+        child: ListView(
+          physics: AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
         children: [
           // Summary Metrics Row
           Row(
@@ -80,30 +102,30 @@ class TeamStatusScreen extends StatelessWidget {
                   label: 'Active Now',
                   value: '$activeMembersCount/${members.length}',
                   icon: Icons.people_outline_rounded,
-                  color: AppColors.primary,
+                  color: context.colors.primary,
                 ),
               ),
-              const SizedBox(width: 10),
+              SizedBox(width: 10),
               Expanded(
                 child: _MetricTile(
                   label: 'In Progress',
                   value: '$openCount',
                   icon: Icons.pending_actions_rounded,
-                  color: AppColors.warning,
+                  color: context.colors.warning,
                 ),
               ),
-              const SizedBox(width: 10),
+              SizedBox(width: 10),
               Expanded(
                 child: _MetricTile(
                   label: 'Completed',
                   value: '$completedCount',
                   icon: Icons.task_alt_rounded,
-                  color: AppColors.success,
+                  color: context.colors.success,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 16),
+          SizedBox(height: 16),
 
           // My Current Status Card
           if (me != null) ...[
@@ -111,26 +133,145 @@ class TeamStatusScreen extends StatelessWidget {
               me: me,
               onUpdate: () => showUpdateMyStatusSheet(context, controller),
             ),
-            const SizedBox(height: 20),
+            SizedBox(height: 18),
+          ],
+
+          // Team Announcements Section
+          if (controller.announcements.isNotEmpty || controller.isLeader) ...[
+            Row(
+              children: [
+                Icon(
+                  Icons.campaign_rounded,
+                  size: 18,
+                  color: context.colors.warning,
+                ),
+                SizedBox(width: 6),
+                Text(
+                  'Announcements',
+                  style: TextStyle(
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w700,
+                    color: context.colors.ink,
+                  ),
+                ),
+                Spacer(),
+                if (controller.isLeader)
+                  TextButton.icon(
+                    onPressed: () =>
+                        showCreateAnnouncementSheet(context, controller),
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 2,
+                      ),
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    icon: Icon(Icons.add_rounded, size: 16),
+                    label: Text(
+                      'Announce',
+                      style: TextStyle(fontSize: 12.5),
+                    ),
+                  ),
+              ],
+            ),
+            SizedBox(height: 8),
+            if (controller.announcements.isEmpty)
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: context.colors.surface,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: context.colors.border),
+                ),
+                child: Text(
+                  'No team announcements yet. Tap "Announce" to notify everyone.',
+                  style: TextStyle(fontSize: 12.5, color: context.colors.inkMuted),
+                ),
+              )
+            else
+              ...controller.announcements.take(3).map((ann) {
+                final author = controller.memberById(ann.createdById);
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Container(
+                    padding: const EdgeInsets.all(13),
+                    decoration: BoxDecoration(
+                      color: context.colors.warningSoft,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: context.colors.warning.withValues(alpha: 0.35),
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                ann.title,
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w700,
+                                  color: context.colors.ink,
+                                ),
+                              ),
+                            ),
+                            if (controller.isLeader)
+                              InkWell(
+                                onTap: () =>
+                                    controller.deleteAnnouncement(ann.id),
+                                child: Icon(
+                                  Icons.close_rounded,
+                                  size: 17,
+                                  color: context.colors.inkMuted,
+                                ),
+                              ),
+                          ],
+                        ),
+                        SizedBox(height: 4),
+                        Text(
+                          ann.body,
+                          style: TextStyle(
+                            fontSize: 13,
+                            height: 1.4,
+                            color: context.colors.ink,
+                          ),
+                        ),
+                        SizedBox(height: 6),
+                        Text(
+                          '${author?.fullName ?? 'Team Leader'} • ${AppFormatters.relativeTime(ann.createdAt)}',
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: context.colors.inkMuted,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              }),
+            SizedBox(height: 14),
           ],
 
           // Team Status Section Header
           Row(
             children: [
-              const Text(
+              Text(
                 'What Everyone Is Doing',
                 style: TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.w700,
-                  color: AppColors.ink,
+                  color: context.colors.ink,
                 ),
               ),
-              const Spacer(),
+              Spacer(),
               Text(
                 '${members.length} members',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 12.5,
-                  color: AppColors.inkMuted,
+                  color: context.colors.inkMuted,
                 ),
               ),
             ],
@@ -166,7 +307,7 @@ class TeamStatusScreen extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             MemberAvatar(member: member, radius: 22),
-                            const SizedBox(width: 12),
+                            SizedBox(width: 12),
                             Expanded(
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -180,23 +321,23 @@ class TeamStatusScreen extends StatelessWidget {
                                               : member.fullName,
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(
+                                          style: TextStyle(
                                             fontSize: 15,
                                             fontWeight: FontWeight.w700,
-                                            color: AppColors.ink,
+                                            color: context.colors.ink,
                                           ),
                                         ),
                                       ),
-                                      const SizedBox(width: 6),
+                                      SizedBox(width: 6),
                                       RoleBadge(role: member.role),
                                     ],
                                   ),
-                                  const SizedBox(height: 2),
+                                  SizedBox(height: 2),
                                   Text(
                                     member.title,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 12.5,
-                                      color: AppColors.inkMuted,
+                                      color: context.colors.inkMuted,
                                     ),
                                   ),
                                 ],
@@ -218,22 +359,22 @@ class TeamStatusScreen extends StatelessWidget {
                                     );
                                   }
                                 },
-                                icon: const Icon(
+                                icon: Icon(
                                   Icons.chat_bubble_outline_rounded,
                                   size: 20,
-                                  color: AppColors.primary,
+                                  color: context.colors.primary,
                                 ),
                                 tooltip: 'Message ${member.fullName}',
                                 visualDensity: VisualDensity.compact,
                               ),
                           ],
                         ),
-                        const SizedBox(height: 10),
+                        SizedBox(height: 10),
                         Container(
                           width: double.infinity,
                           padding: const EdgeInsets.all(10),
                           decoration: BoxDecoration(
-                            color: AppColors.canvas,
+                            color: context.colors.canvas,
                             borderRadius: BorderRadius.circular(10),
                           ),
                           child: Column(
@@ -242,56 +383,56 @@ class TeamStatusScreen extends StatelessWidget {
                               Row(
                                 children: [
                                   PresenceBadge(presence: member.presence),
-                                  const Spacer(),
+                                  Spacer(),
                                   Text(
                                     AppFormatters.relativeTime(
                                       member.updatedAt,
                                     ),
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 11,
-                                      color: AppColors.inkMuted,
+                                      color: context.colors.inkMuted,
                                     ),
                                   ),
                                 ],
                               ),
-                              const SizedBox(height: 7),
+                              SizedBox(height: 7),
                               Text(
                                 member.currentActivity.isNotEmpty
                                     ? member.currentActivity
                                     : 'No status message yet',
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 13.5,
                                   height: 1.35,
-                                  color: AppColors.ink,
+                                  color: context.colors.ink,
                                 ),
                               ),
                             ],
                           ),
                         ),
                         if (currentTask != null) ...[
-                          const SizedBox(height: 10),
+                          SizedBox(height: 10),
                           Row(
                             children: [
-                              const Icon(
+                              Icon(
                                 Icons.subdirectory_arrow_right_rounded,
                                 size: 15,
-                                color: AppColors.inkMuted,
+                                color: context.colors.inkMuted,
                               ),
-                              const SizedBox(width: 4),
+                              SizedBox(width: 4),
                               Expanded(
                                 child: Text(
                                   currentTask.title,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 12.5,
                                     fontWeight: FontWeight.w600,
-                                    color: AppColors.ink,
+                                    color: context.colors.ink,
                                   ),
                                 ),
                               ),
                               if (currentTaskStatus != null) ...[
-                                const SizedBox(width: 8),
+                                SizedBox(width: 8),
                                 TaskStatusBadge(
                                   status: currentTaskStatus,
                                   compact: true,
@@ -300,14 +441,14 @@ class TeamStatusScreen extends StatelessWidget {
                             ],
                           ),
                         ],
-                        const SizedBox(height: 8),
+                        SizedBox(height: 8),
                         Row(
                           children: [
                             Text(
                               '${activeTasks.length} active task${activeTasks.length == 1 ? '' : 's'}',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 12,
-                                color: AppColors.inkMuted,
+                                color: context.colors.inkMuted,
                               ),
                             ),
                             const Spacer(),
@@ -346,6 +487,7 @@ class TeamStatusScreen extends StatelessWidget {
             );
           }),
         ],
+        ),
       ),
     );
   }
@@ -369,30 +511,30 @@ class _MetricTile extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: context.colors.surface,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(color: context.colors.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Icon(icon, size: 18, color: color),
-          const SizedBox(height: 8),
+          SizedBox(height: 8),
           Text(
             value,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 19,
               fontWeight: FontWeight.w800,
-              color: AppColors.ink,
+              color: context.colors.ink,
               letterSpacing: -0.4,
             ),
           ),
-          const SizedBox(height: 2),
+          SizedBox(height: 2),
           Text(
             label,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 11.5,
-              color: AppColors.inkMuted,
+              color: context.colors.inkMuted,
               fontWeight: FontWeight.w500,
             ),
           ),
@@ -416,29 +558,29 @@ class _MyStatusBanner extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: AppColors.primarySoft,
+        color: context.colors.primarySoft,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.primary.withValues(alpha: 0.2)),
+        border: Border.all(color: context.colors.primary.withValues(alpha: 0.2)),
       ),
       child: Row(
         children: [
           MemberAvatar(member: me, radius: 20),
-          const SizedBox(width: 12),
+          SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
                   children: [
-                    const Text(
+                    Text(
                       'Your Status',
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w700,
-                        color: AppColors.primary,
+                        color: context.colors.primary,
                       ),
                     ),
-                    const SizedBox(width: 6),
+                    SizedBox(width: 6),
                     Text(
                       '• ${me.presence.label}',
                       style: TextStyle(
@@ -449,17 +591,17 @@ class _MyStatusBanner extends StatelessWidget {
                     ),
                   ],
                 ),
-                const SizedBox(height: 3),
+                SizedBox(height: 3),
                 Text(
                   me.currentActivity.isNotEmpty
                       ? me.currentActivity
                       : 'Tap update to share what you are working on',
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 13.5,
                     fontWeight: FontWeight.w500,
-                    color: AppColors.ink,
+                    color: context.colors.ink,
                   ),
                 ),
               ],

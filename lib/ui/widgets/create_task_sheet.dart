@@ -11,6 +11,9 @@ Future<void> showCreateTaskSheet(
   required WorkspaceController controller,
   TaskItem? existingTask,
   String? preselectedAssigneeId,
+  String? preselectedProjectId,
+  String? initialTitle,
+  String? initialDescription,
 }) async {
   await showModalBottomSheet<void>(
     context: context,
@@ -20,6 +23,9 @@ Future<void> showCreateTaskSheet(
       controller: controller,
       existingTask: existingTask,
       preselectedAssigneeId: preselectedAssigneeId,
+      preselectedProjectId: preselectedProjectId,
+      initialTitle: initialTitle,
+      initialDescription: initialDescription,
     ),
   );
 }
@@ -29,11 +35,17 @@ class _CreateTaskSheetContent extends StatefulWidget {
     required this.controller,
     this.existingTask,
     this.preselectedAssigneeId,
+    this.preselectedProjectId,
+    this.initialTitle,
+    this.initialDescription,
   });
 
   final WorkspaceController controller;
   final TaskItem? existingTask;
   final String? preselectedAssigneeId;
+  final String? preselectedProjectId;
+  final String? initialTitle;
+  final String? initialDescription;
 
   @override
   State<_CreateTaskSheetContent> createState() =>
@@ -47,6 +59,7 @@ class _CreateTaskSheetContentState extends State<_CreateTaskSheetContent> {
   late String _assigneeId;
   late String _statusId;
   late TaskPriority _priority;
+  String? _projectId;
   DateTime? _dueDate;
   bool _saving = false;
 
@@ -56,8 +69,11 @@ class _CreateTaskSheetContentState extends State<_CreateTaskSheetContent> {
   void initState() {
     super.initState();
     final existing = widget.existingTask;
-    _titleCtrl = TextEditingController(text: existing?.title ?? '');
-    _descCtrl = TextEditingController(text: existing?.description ?? '');
+    _titleCtrl =
+        TextEditingController(text: existing?.title ?? widget.initialTitle ?? '');
+    _descCtrl = TextEditingController(
+      text: existing?.description ?? widget.initialDescription ?? '',
+    );
 
     final members = widget.controller.members;
     final meId = widget.controller.currentUser?.id ??
@@ -76,6 +92,7 @@ class _CreateTaskSheetContentState extends State<_CreateTaskSheetContent> {
             : '');
 
     _priority = existing?.priority ?? TaskPriority.medium;
+    _projectId = existing?.projectId ?? widget.preselectedProjectId;
     _dueDate = existing?.dueDate;
   }
 
@@ -113,6 +130,8 @@ class _CreateTaskSheetContentState extends State<_CreateTaskSheetContent> {
             assigneeId: _assigneeId,
             statusId: _statusId,
             priority: _priority,
+            projectId: _projectId,
+            clearProjectId: _projectId == null,
             dueDate: _dueDate,
             clearDueDate: _dueDate == null,
           ),
@@ -124,6 +143,7 @@ class _CreateTaskSheetContentState extends State<_CreateTaskSheetContent> {
           assigneeId: _assigneeId,
           statusId: _statusId,
           priority: _priority,
+          projectId: _projectId,
           dueDate: _dueDate,
         );
       }
@@ -153,40 +173,40 @@ class _CreateTaskSheetContentState extends State<_CreateTaskSheetContent> {
                 _isEditing
                     ? 'Edit Task'
                     : (isLeader ? 'Assign New Task' : 'Create Task'),
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.w700,
-                  color: AppColors.ink,
+                  color: context.colors.ink,
                 ),
               ),
-              const SizedBox(height: 14),
+              SizedBox(height: 14),
               TextFormField(
                 controller: _titleCtrl,
                 textCapitalization: TextCapitalization.sentences,
-                decoration: const InputDecoration(
+                decoration: InputDecoration(
                   labelText: 'Task title',
                   hintText: 'What needs to get done?',
                 ),
                 validator: (v) =>
                     (v == null || v.trim().isEmpty) ? 'Enter a title' : null,
               ),
-              const SizedBox(height: 12),
+              SizedBox(height: 12),
               TextFormField(
                 controller: _descCtrl,
                 maxLines: 3,
                 textCapitalization: TextCapitalization.sentences,
-                decoration: const InputDecoration(
+                decoration: InputDecoration(
                   labelText: 'Description (optional)',
                   hintText: 'Add context, acceptance criteria, or notes...',
                 ),
               ),
-              const SizedBox(height: 14),
-              const Text(
+              SizedBox(height: 14),
+              Text(
                 'Assign to',
                 style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
-                  color: AppColors.ink,
+                  color: context.colors.ink,
                 ),
               ),
               const SizedBox(height: 8),
@@ -225,19 +245,19 @@ class _CreateTaskSheetContentState extends State<_CreateTaskSheetContent> {
                   if (v != null) setState(() => _assigneeId = v);
                 },
               ),
-              const SizedBox(height: 14),
+              SizedBox(height: 14),
               Row(
                 children: [
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text(
+                        Text(
                           'Status',
                           style: TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w600,
-                            color: AppColors.ink,
+                            color: context.colors.ink,
                           ),
                         ),
                         const SizedBox(height: 8),
@@ -279,17 +299,17 @@ class _CreateTaskSheetContentState extends State<_CreateTaskSheetContent> {
                       ],
                     ),
                   ),
-                  const SizedBox(width: 12),
+                  SizedBox(width: 12),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text(
+                        Text(
                           'Priority',
                           style: TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w600,
-                            color: AppColors.ink,
+                            color: context.colors.ink,
                           ),
                         ),
                         const SizedBox(height: 8),
@@ -335,6 +355,66 @@ class _CreateTaskSheetContentState extends State<_CreateTaskSheetContent> {
                   ),
                 ],
               ),
+              if (widget.controller.projects.isNotEmpty) ...[
+                SizedBox(height: 14),
+                Text(
+                  'Project Space (optional)',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: context.colors.ink,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                DropdownButtonFormField<String?>(
+                  initialValue: widget.controller.projects
+                          .any((p) => p.id == _projectId)
+                      ? _projectId
+                      : null,
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                    contentPadding: EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                  ),
+                  items: [
+                    const DropdownMenuItem<String?>(
+                      value: null,
+                      child: Text(
+                        'No project (General team task)',
+                        style: TextStyle(fontSize: 13.5),
+                      ),
+                    ),
+                    ...widget.controller.projects.map(
+                      (p) => DropdownMenuItem<String?>(
+                        value: p.id,
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 9,
+                              height: 9,
+                              decoration: BoxDecoration(
+                                color: p.color,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                p.name,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 13.5),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                  onChanged: (v) => setState(() => _projectId = v),
+                ),
+              ],
               const SizedBox(height: 14),
               Row(
                 children: [

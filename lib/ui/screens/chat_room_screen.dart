@@ -43,6 +43,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
   @override
   void initState() {
     super.initState();
+    widget.controller.setActiveChatChannel(widget.channelId);
     _lastMessageCount =
         widget.controller.messagesForChannel(widget.channelId).length;
     _msgCtrl.addListener(_onTextChanged);
@@ -50,6 +51,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
 
   @override
   void dispose() {
+    widget.controller.setActiveChatChannel(null);
     _msgCtrl.removeListener(_onTextChanged);
     _typingStopTimer?.cancel();
     _recordTimer?.cancel();
@@ -304,7 +306,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
               children: [
                 if (partner != null) ...[
                   MemberAvatar(member: partner, radius: 17),
-                  const SizedBox(width: 10),
+                  SizedBox(width: 10),
                 ],
                 Expanded(
                   child: Column(
@@ -312,7 +314,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                     children: [
                       Text(
                         widget.controller.channelDisplayName(channel),
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w700,
                         ),
@@ -325,24 +327,24 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                                 : '${widget.controller.members.length} team members'),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 11.5,
                           fontWeight: FontWeight.w500,
-                          color: AppColors.inkMuted,
+                          color: context.colors.inkMuted,
                         ),
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(width: 8),
+                SizedBox(width: 8),
                 _RealtimeStatusPill(state: widget.controller.connectionState),
-                const SizedBox(width: 10),
+                SizedBox(width: 10),
               ],
             ),
           ),
           body: Column(
             children: [
-              const Divider(),
+              Divider(),
               Expanded(
                 child: messages.isEmpty
                     ? Center(
@@ -355,24 +357,24 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                                 Icons.forum_outlined,
                                 size: 42,
                                 color:
-                                    AppColors.inkMuted.withValues(alpha: 0.45),
+                                    context.colors.inkMuted.withValues(alpha: 0.45),
                               ),
-                              const SizedBox(height: 10),
-                              const Text(
+                              SizedBox(height: 10),
+                              Text(
                                 'Start the conversation',
                                 style: TextStyle(
                                   fontSize: 15.5,
                                   fontWeight: FontWeight.w600,
-                                  color: AppColors.ink,
+                                  color: context.colors.ink,
                                 ),
                               ),
-                              const SizedBox(height: 4),
-                              const Text(
+                              SizedBox(height: 4),
+                              Text(
                                 'Send a message, voice note, or file with instant real-time delivery.',
                                 textAlign: TextAlign.center,
                                 style: TextStyle(
                                   fontSize: 13,
-                                  color: AppColors.inkMuted,
+                                  color: context.colors.inkMuted,
                                 ),
                               ),
                             ],
@@ -408,7 +410,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                                     radius: 15,
                                     showPresence: false,
                                   ),
-                                  const SizedBox(width: 8),
+                                  SizedBox(width: 8),
                                 ],
                                 Flexible(
                                   child: ConstrainedBox(
@@ -430,10 +432,10 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                                             ),
                                             child: Text(
                                               sender?.fullName ?? 'Teammate',
-                                              style: const TextStyle(
+                                              style: TextStyle(
                                                 fontSize: 11.5,
                                                 fontWeight: FontWeight.w600,
-                                                color: AppColors.inkMuted,
+                                                color: context.colors.inkMuted,
                                               ),
                                             ),
                                           ),
@@ -454,8 +456,8 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                                               ),
                                               decoration: BoxDecoration(
                                                 color: isMe
-                                                    ? AppColors.primary
-                                                    : AppColors.surface,
+                                                    ? context.colors.primaryButton
+                                                    : context.colors.surface,
                                                 borderRadius: BorderRadius.only(
                                                   topLeft:
                                                       const Radius.circular(16),
@@ -471,7 +473,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                                                 border: isMe
                                                     ? null
                                                     : Border.all(
-                                                        color: AppColors.border,
+                                                        color: context.colors.border,
                                                       ),
                                               ),
                                               child: Text(
@@ -481,13 +483,13 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                                                   height: 1.4,
                                                   color: isMe
                                                       ? Colors.white
-                                                      : AppColors.ink,
+                                                      : context.colors.ink,
                                                 ),
                                               ),
                                             ),
                                           if (file != null) ...[
                                             if (msg.content.isNotEmpty)
-                                              const SizedBox(height: 6),
+                                              SizedBox(height: 6),
                                             FileCard(
                                               file: file,
                                               compact: true,
@@ -496,7 +498,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                                             ),
                                           ],
                                         ],
-                                        const SizedBox(height: 3),
+                                        SizedBox(height: 3),
                                         Padding(
                                           padding: const EdgeInsets.symmetric(
                                             horizontal: 4,
@@ -505,9 +507,9 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                                             AppFormatters.messageTime(
                                               msg.createdAt,
                                             ),
-                                            style: const TextStyle(
+                                            style: TextStyle(
                                               fontSize: 10.5,
-                                              color: AppColors.inkMuted,
+                                              color: context.colors.inkMuted,
                                             ),
                                           ),
                                         ),
@@ -530,7 +532,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                     horizontal: 16,
                     vertical: 6,
                   ),
-                  color: AppColors.canvas,
+                  color: context.colors.canvas,
                   child: Row(
                     children: [
                       Icon(
@@ -538,15 +540,15 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                             ? Icons.mic_rounded
                             : Icons.more_horiz_rounded,
                         size: 15,
-                        color: AppColors.primary,
+                        color: context.colors.primary,
                       ),
-                      const SizedBox(width: 6),
+                      SizedBox(width: 6),
                       Text(
                         _formatTypingLabel(typers),
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
-                          color: AppColors.primary,
+                          color: context.colors.primary,
                         ),
                       ),
                     ],
@@ -558,9 +560,9 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                 top: false,
                 child: Container(
                   padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
-                  decoration: const BoxDecoration(
-                    color: AppColors.surface,
-                    border: Border(top: BorderSide(color: AppColors.border)),
+                  decoration: BoxDecoration(
+                    color: context.colors.surface,
+                    border: Border(top: BorderSide(color: context.colors.border)),
                   ),
                   child: _isRecording
                       ? _RecordingBar(
@@ -579,36 +581,36 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                                   vertical: 8,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: AppColors.primarySoft,
+                                  color: context.colors.primarySoft,
                                   borderRadius: BorderRadius.circular(10),
                                 ),
                                 child: Row(
                                   children: [
-                                    const Icon(
+                                    Icon(
                                       Icons.attach_file_rounded,
                                       size: 17,
-                                      color: AppColors.primary,
+                                      color: context.colors.primary,
                                     ),
-                                    const SizedBox(width: 8),
+                                    SizedBox(width: 8),
                                     Expanded(
                                       child: Text(
                                         '${_pendingFile!.name} (${AppFormatters.fileSize(_pendingFile!.bytes.length)})',
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                           fontSize: 12.5,
                                           fontWeight: FontWeight.w600,
-                                          color: AppColors.primary,
+                                          color: context.colors.primary,
                                         ),
                                       ),
                                     ),
                                     InkWell(
                                       onTap: () =>
                                           setState(() => _pendingFile = null),
-                                      child: const Icon(
+                                      child: Icon(
                                         Icons.close_rounded,
                                         size: 18,
-                                        color: AppColors.primary,
+                                        color: context.colors.primary,
                                       ),
                                     ),
                                   ],
@@ -618,9 +620,9 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                               children: [
                                 IconButton(
                                   onPressed: _sending ? null : _pickFile,
-                                  icon: const Icon(Icons.attach_file_rounded),
+                                  icon: Icon(Icons.attach_file_rounded),
                                   tooltip: 'Attach file',
-                                  color: AppColors.inkMuted,
+                                  color: context.colors.inkMuted,
                                 ),
                                 Expanded(
                                   child: TextField(
@@ -629,24 +631,25 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                                         TextCapitalization.sentences,
                                     minLines: 1,
                                     maxLines: 4,
-                                    decoration: const InputDecoration(
+                                    decoration: InputDecoration(
                                       hintText: 'Message, file, or voice note...',
                                       isDense: true,
                                     ),
                                     onSubmitted: (_) => _send(),
                                   ),
                                 ),
-                                const SizedBox(width: 6),
+                                SizedBox(width: 6),
                                 if (hasContentToSend)
                                   IconButton.filled(
                                     onPressed: _sending ? null : _send,
                                     style: IconButton.styleFrom(
-                                      backgroundColor: AppColors.primary,
+                                      backgroundColor:
+                                          context.colors.primaryButton,
                                       foregroundColor: Colors.white,
                                     ),
                                     tooltip: 'Send message',
                                     icon: _sending
-                                        ? const SizedBox(
+                                        ? SizedBox(
                                             width: 17,
                                             height: 17,
                                             child: CircularProgressIndicator(
@@ -654,7 +657,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                                               color: Colors.white,
                                             ),
                                           )
-                                        : const Icon(
+                                        : Icon(
                                             Icons.send_rounded,
                                             size: 19,
                                           ),
@@ -664,7 +667,8 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                                     onPressed:
                                         _sending ? null : _startVoiceRecording,
                                     style: IconButton.styleFrom(
-                                      backgroundColor: AppColors.primary,
+                                      backgroundColor:
+                                          context.colors.primaryButton,
                                       foregroundColor: Colors.white,
                                     ),
                                     tooltip: 'Record voice note',
@@ -720,38 +724,38 @@ class _RecordingBar extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
-        color: AppColors.danger.withValues(alpha: 0.08),
+        color: context.colors.danger.withValues(alpha: 0.08),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.danger.withValues(alpha: 0.28)),
+        border: Border.all(color: context.colors.danger.withValues(alpha: 0.28)),
       ),
       child: Row(
         children: [
           IconButton(
             onPressed: onCancel,
-            icon: const Icon(Icons.delete_outline_rounded),
-            color: AppColors.danger,
+            icon: Icon(Icons.delete_outline_rounded),
+            color: context.colors.danger,
             tooltip: 'Cancel recording',
           ),
           Container(
             width: 9,
             height: 9,
-            decoration: const BoxDecoration(
-              color: AppColors.danger,
+            decoration: BoxDecoration(
+              color: context.colors.danger,
               shape: BoxShape.circle,
             ),
           ),
-          const SizedBox(width: 8),
+          SizedBox(width: 8),
           Text(
             AppFormatters.duration(seconds),
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 15,
               fontWeight: FontWeight.w700,
-              color: AppColors.danger,
+              color: context.colors.danger,
               fontFeatures: [FontFeature.tabularFigures()],
             ),
           ),
-          const SizedBox(width: 10),
-          const Expanded(
+          SizedBox(width: 10),
+          Expanded(
             child: Text(
               'Recording voice note...',
               maxLines: 1,
@@ -759,14 +763,14 @@ class _RecordingBar extends StatelessWidget {
               style: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w500,
-                color: AppColors.ink,
+                color: context.colors.ink,
               ),
             ),
           ),
           FilledButton.icon(
             onPressed: onSend,
             style: FilledButton.styleFrom(
-              backgroundColor: AppColors.primary,
+              backgroundColor: context.colors.primaryButton,
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
               minimumSize: Size.zero,
             ),
@@ -787,9 +791,9 @@ class _RealtimeStatusPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (label, color) = switch (state) {
-      RealtimeConnectionState.connected => ('Live WS', AppColors.success),
-      RealtimeConnectionState.connecting => ('Syncing', AppColors.warning),
-      RealtimeConnectionState.localInstant => ('Instant', AppColors.primary),
+      RealtimeConnectionState.connected => ('Live WS', context.colors.success),
+      RealtimeConnectionState.connecting => ('Connecting', context.colors.warning),
+      RealtimeConnectionState.disconnected => ('Offline', context.colors.danger),
     };
 
     return Container(

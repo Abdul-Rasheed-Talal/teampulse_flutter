@@ -25,10 +25,11 @@ class FileCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final accent = FileHelper.colorForFile(file);
+    final c = context.colors;
+    final accent = FileHelper.colorForFile(file, isDark: context.isDarkMode);
 
     return Material(
-      color: AppColors.surface,
+      color: c.surface,
       borderRadius: BorderRadius.circular(12),
       child: InkWell(
         onTap: onTap ??
@@ -42,7 +43,7 @@ class FileCard extends StatelessWidget {
           padding: EdgeInsets.all(compact ? 10 : 12),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: AppColors.border),
+            border: Border.all(color: c.border),
           ),
           child: Row(
             children: [
@@ -50,7 +51,7 @@ class FileCard extends StatelessWidget {
                 width: compact ? 36 : 42,
                 height: compact ? 36 : 42,
                 decoration: BoxDecoration(
-                  color: accent.withValues(alpha: 0.12),
+                  color: accent.withValues(alpha: 0.16),
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Icon(
@@ -71,7 +72,7 @@ class FileCard extends StatelessWidget {
                       style: TextStyle(
                         fontSize: compact ? 13 : 14,
                         fontWeight: FontWeight.w600,
-                        color: AppColors.ink,
+                        color: c.ink,
                       ),
                     ),
                     const SizedBox(height: 2),
@@ -84,9 +85,9 @@ class FileCard extends StatelessWidget {
                       ].join(' • '),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 11.5,
-                        color: AppColors.inkMuted,
+                        color: c.inkMuted,
                       ),
                     ),
                   ],
@@ -95,18 +96,18 @@ class FileCard extends StatelessWidget {
               if (onDelete != null)
                 IconButton(
                   onPressed: onDelete,
-                  icon: const Icon(
+                  icon: Icon(
                     Icons.delete_outline_rounded,
                     size: 19,
-                    color: AppColors.inkMuted,
+                    color: c.inkMuted,
                   ),
                   tooltip: 'Delete file',
                 )
               else
-                const Icon(
+                Icon(
                   Icons.chevron_right_rounded,
                   size: 19,
-                  color: AppColors.inkMuted,
+                  color: c.inkMuted,
                 ),
             ],
           ),

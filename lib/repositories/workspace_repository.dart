@@ -1,7 +1,10 @@
 import 'dart:typed_data';
 
+import '../models/announcement.dart';
+import '../models/app_notification.dart';
 import '../models/chat_channel.dart';
 import '../models/chat_message.dart';
+import '../models/project_space.dart';
 import '../models/shared_file.dart';
 import '../models/task_item.dart';
 import '../models/task_status.dart';
@@ -10,7 +13,7 @@ import '../models/team_member.dart';
 enum RealtimeConnectionState {
   connecting,
   connected,
-  localInstant,
+  disconnected,
 }
 
 class TypingIndicator {
@@ -36,6 +39,12 @@ class WorkspaceSnapshot {
     required this.channels,
     required this.messages,
     required this.files,
+    required this.announcements,
+    required this.notifications,
+    this.projects = const [],
+    this.projectFolders = const [],
+    this.projectItems = const [],
+    this.projectItemComments = const [],
     required this.currentUserId,
   });
 
@@ -46,6 +55,12 @@ class WorkspaceSnapshot {
   final List<ChatChannel> channels;
   final List<ChatMessage> messages;
   final List<SharedFile> files;
+  final List<TeamAnnouncement> announcements;
+  final List<AppNotification> notifications;
+  final List<ProjectSpace> projects;
+  final List<ProjectFolder> projectFolders;
+  final List<ProjectItem> projectItems;
+  final List<ProjectItemComment> projectItemComments;
   final String currentUserId;
 
   static const empty = WorkspaceSnapshot(
@@ -56,20 +71,33 @@ class WorkspaceSnapshot {
     channels: [],
     messages: [],
     files: [],
+    announcements: [],
+    notifications: [],
+    projects: [],
+    projectFolders: [],
+    projectItems: [],
+    projectItemComments: [],
     currentUserId: '',
   );
 }
 
 abstract class WorkspaceRepository {
-  bool get isLiveCloud;
-
   Stream<WorkspaceSnapshot> watchSnapshot();
 
   Stream<RealtimeConnectionState> watchConnectionState();
 
   Stream<List<TypingIndicator>> watchTypingIndicators();
 
+  Stream<AppNotification> watchIncomingNotifications();
+
   Future<WorkspaceSnapshot> loadSnapshot();
+
+  Future<void> refresh();
+
+  Future<void> updateMyProfile({
+    required String fullName,
+    required String title,
+  });
 
   Future<void> updateMyStatus({
     required PresenceStatus presence,
@@ -78,16 +106,7 @@ abstract class WorkspaceRepository {
     bool clearCurrentTaskId = false,
   });
 
-  Future<TeamMember> addMember({
-    required String fullName,
-    required String email,
-    required String title,
-    required MemberRole role,
-  });
-
   Future<void> updateMemberRole(String memberId, MemberRole role);
-
-  Future<void> switchDemoUser(String memberId);
 
   Future<TaskStatus> createStatus({
     required String name,
@@ -109,6 +128,7 @@ abstract class WorkspaceRepository {
     required String assigneeId,
     required String statusId,
     required TaskPriority priority,
+    String? projectId,
     DateTime? dueDate,
   });
 
@@ -120,6 +140,57 @@ abstract class WorkspaceRepository {
 
   Future<TaskComment> addTaskComment({
     required String taskId,
+    required String content,
+  });
+
+  Future<TeamAnnouncement> createAnnouncement({
+    required String title,
+    required String body,
+  });
+
+  Future<void> deleteAnnouncement(String announcementId);
+
+  Future<void> markNotificationRead(String notificationId);
+
+  Future<void> markAllNotificationsRead();
+
+  Future<void> clearReadNotifications();
+
+  Future<ProjectSpace> createProject({
+    required String name,
+    required String description,
+    required int colorHex,
+    bool createStarterFolders = true,
+  });
+
+  Future<void> deleteProject(String projectId);
+
+  Future<ProjectFolder> createProjectFolder({
+    required String projectId,
+    required String name,
+    required String description,
+    required int colorHex,
+    required String iconKey,
+  });
+
+  Future<void> deleteProjectFolder(String folderId);
+
+  Future<ProjectItem> createProjectItem({
+    required String projectId,
+    required String folderId,
+    required String title,
+    required String content,
+    required String categoryTag,
+  });
+
+  Future<void> updateProjectItem(ProjectItem item);
+
+  Future<void> toggleProjectItemUpvote(String itemId);
+
+  Future<void> deleteProjectItem(String itemId);
+
+  Future<ProjectItemComment> addProjectItemComment({
+    required String itemId,
     required String content,
   });
 
@@ -161,8 +232,6 @@ abstract class WorkspaceRepository {
   });
 
   Future<void> deleteFile(String fileId);
-
-  Future<void> resetDemoData();
 
   Future<void> dispose();
 }

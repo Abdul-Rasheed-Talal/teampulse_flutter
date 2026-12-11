@@ -84,27 +84,30 @@ class ChatListScreen extends StatelessWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Team Chat'),
+        title: Text('Team Chat'),
         actions: [
           IconButton(
             onPressed: () => _showNewChannelDialog(context),
-            icon: const Icon(Icons.add_comment_outlined),
+            icon: Icon(Icons.add_comment_outlined),
             tooltip: 'New Team Channel',
           ),
-          const SizedBox(width: 4),
+          SizedBox(width: 4),
         ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+      body: RefreshIndicator(
+        onRefresh: controller.refreshWorkspace,
+        child: ListView(
+          physics: AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
         children: [
           // Quick Start Direct Message row
           if (otherMembers.isNotEmpty) ...[
-            const Text(
+            Text(
               'Start Direct Message',
               style: TextStyle(
                 fontSize: 13.5,
                 fontWeight: FontWeight.w700,
-                color: AppColors.inkMuted,
+                color: context.colors.inkMuted,
               ),
             ),
             const SizedBox(height: 10),
@@ -136,15 +139,15 @@ class ChatListScreen extends StatelessWidget {
                       child: Column(
                         children: [
                           MemberAvatar(member: member, radius: 24),
-                          const SizedBox(height: 6),
+                          SizedBox(height: 6),
                           Text(
                             member.fullName.split(' ').first,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w600,
-                              color: AppColors.ink,
+                              color: context.colors.ink,
                             ),
                           ),
                         ],
@@ -154,19 +157,19 @@ class ChatListScreen extends StatelessWidget {
                 },
               ),
             ),
-            const SizedBox(height: 14),
+            SizedBox(height: 14),
           ],
 
           // Team Channels
-          const Text(
+          Text(
             'Team Channels',
             style: TextStyle(
               fontSize: 13.5,
               fontWeight: FontWeight.w700,
-              color: AppColors.inkMuted,
+              color: context.colors.inkMuted,
             ),
           ),
-          const SizedBox(height: 8),
+          SizedBox(height: 8),
           ...teamChannels.map(
             (channel) => Padding(
               padding: const EdgeInsets.only(bottom: 8),
@@ -177,22 +180,22 @@ class ChatListScreen extends StatelessWidget {
             ),
           ),
 
-          const SizedBox(height: 16),
-          const Text(
+          SizedBox(height: 16),
+          Text(
             'Direct Messages',
             style: TextStyle(
               fontSize: 13.5,
               fontWeight: FontWeight.w700,
-              color: AppColors.inkMuted,
+              color: context.colors.inkMuted,
             ),
           ),
-          const SizedBox(height: 8),
+          SizedBox(height: 8),
           if (directChannels.isEmpty)
-            const Padding(
+            Padding(
               padding: EdgeInsets.symmetric(vertical: 12),
               child: Text(
                 'Tap any teammate above to start a direct chat or share files.',
-                style: TextStyle(fontSize: 13, color: AppColors.inkMuted),
+                style: TextStyle(fontSize: 13, color: context.colors.inkMuted),
               ),
             )
           else
@@ -205,7 +208,8 @@ class ChatListScreen extends StatelessWidget {
                 ),
               ),
             ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -260,12 +264,12 @@ class _ChannelTile extends StatelessWidget {
                 width: 44,
                 height: 44,
                 decoration: BoxDecoration(
-                  color: AppColors.primarySoft,
+                  color: context.colors.primarySoft,
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.tag_rounded,
-                  color: AppColors.primary,
+                  color: context.colors.primary,
                 ),
               ),
         title: Row(
@@ -275,19 +279,19 @@ class _ChannelTile extends StatelessWidget {
                 controller.channelDisplayName(channel),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 15,
                   fontWeight: FontWeight.w700,
-                  color: AppColors.ink,
+                  color: context.colors.ink,
                 ),
               ),
             ),
             if (lastMsg != null)
               Text(
                 AppFormatters.relativeTime(lastMsg.createdAt),
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 11.5,
-                  color: AppColors.inkMuted,
+                  color: context.colors.inkMuted,
                 ),
               ),
           ],
@@ -298,7 +302,7 @@ class _ChannelTile extends StatelessWidget {
             preview,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 13, color: AppColors.inkMuted),
+            style: TextStyle(fontSize: 13, color: context.colors.inkMuted),
           ),
         ),
         onTap: () {

@@ -14,11 +14,14 @@ class AuthScreen extends StatefulWidget {
 }
 
 class _AuthScreenState extends State<AuthScreen> {
-  bool _isSignUp = false;
+  final _formKey = GlobalKey<FormState>();
   final _emailCtrl = TextEditingController();
   final _passwordCtrl = TextEditingController();
   final _nameCtrl = TextEditingController();
   final _titleCtrl = TextEditingController();
+
+  bool _isSignUp = false;
+  bool _obscurePassword = true;
   MemberRole _selectedRole = MemberRole.member;
   String? _infoMessage;
 
@@ -31,92 +34,12 @@ class _AuthScreenState extends State<AuthScreen> {
     super.dispose();
   }
 
-  Future<void> _showSupabaseConfigDialog() async {
-    final urlCtrl = TextEditingController(
-      text: widget.controller.supabaseConfig?.url ?? '',
-    );
-    final keyCtrl = TextEditingController(
-      text: widget.controller.supabaseConfig?.anonKey ?? '',
-    );
-
-    final save = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Supabase Workspace Setup'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Connect your free Supabase project for live team sync:\n'
-                '1. Run supabase/schema.sql in Supabase SQL Editor.\n'
-                '2. Paste your Project URL and Anon Key below.',
-                style: TextStyle(
-                  fontSize: 12.5,
-                  height: 1.45,
-                  color: AppColors.inkMuted,
-                ),
-              ),
-              const SizedBox(height: 14),
-              TextField(
-                controller: urlCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'Project URL',
-                  hintText: 'https://xxxx.supabase.co',
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: keyCtrl,
-                maxLines: 2,
-                decoration: const InputDecoration(
-                  labelText: 'Anon Public Key',
-                  hintText: 'eyJhbGciOi...',
-                ),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          if (widget.controller.hasSupabaseConfig)
-            TextButton(
-              onPressed: () async {
-                Navigator.of(ctx).pop(false);
-                await widget.controller.disconnectSupabase();
-              },
-              child: const Text(
-                'Disconnect',
-                style: TextStyle(color: AppColors.danger),
-              ),
-            ),
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('Connect'),
-          ),
-        ],
-      ),
-    );
-
-    if (save == true) {
-      await widget.controller.configureSupabase(
-        url: urlCtrl.text,
-        anonKey: keyCtrl.text,
-      );
-    }
-
-    urlCtrl.dispose();
-    keyCtrl.dispose();
-  }
-
-  Future<void> _submitAuth() async {
+  Future<void> _submit() async {
+    if (!_formKey.currentState!.validate()) return;
     setState(() => _infoMessage = null);
+
     if (_isSignUp) {
-      final msg = await widget.controller.signUpWithSupabase(
+      final msg = await widget.controller.signUp(
         fullName: _nameCtrl.text,
         title: _titleCtrl.text,
         email: _emailCtrl.text,
@@ -127,7 +50,7 @@ class _AuthScreenState extends State<AuthScreen> {
         setState(() => _infoMessage = msg);
       }
     } else {
-      await widget.controller.signInWithSupabase(
+      await widget.controller.signIn(
         email: _emailCtrl.text,
         password: _passwordCtrl.text,
       );
@@ -136,7 +59,6 @@ class _AuthScreenState extends State<AuthScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final hasSupabase = widget.controller.hasSupabaseConfig;
     final busy = widget.controller.isBusy;
     final error = widget.controller.errorMessage;
 
@@ -146,79 +68,70 @@ class _AuthScreenState extends State<AuthScreen> {
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(24),
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  // Minimal clean header
-                  Container(
-                    width: 56,
-                    height: 56,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: AppColors.primary,
-                      borderRadius: BorderRadius.circular(16),
+              constraints: BoxConstraints(maxWidth: 420),
+              child: Form(
+                key: _formKey,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(14),
+                          child: Image.asset(
+                            'assets/icon/app_icon.png',
+                            width: 48,
+                            height: 48,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, _, _) => Container(
+                              width: 48,
+                              height: 48,
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: context.colors.primary,
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                              child: Icon(
+                                Icons.hub_rounded,
+                                color: Colors.white,
+                                size: 26,
+                              ),
+                            ),
+                          ),
+                        ),
+                        SizedBox(width: 14),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'TeamPulse',
+                              style: TextStyle(
+                                fontSize: 24,
+                                fontWeight: FontWeight.w800,
+                                color: context.colors.ink,
+                                letterSpacing: -0.5,
+                              ),
+                            ),
+                            Text(
+                              'Team Tasks, Live Status & Chat',
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: context.colors.inkMuted,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
                     ),
-                    child: const Icon(
-                      Icons.hub_rounded,
-                      color: Colors.white,
-                      size: 30,
-                    ),
-                  ),
-                  const SizedBox(height: 18),
-                  const Text(
-                    'TeamPulse',
-                    style: TextStyle(
-                      fontSize: 28,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.ink,
-                      letterSpacing: -0.6,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  const Text(
-                    'Simple task management, live member status, team chat, and file sharing for small teams.',
-                    style: TextStyle(
-                      fontSize: 14.5,
-                      height: 1.45,
-                      color: AppColors.inkMuted,
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-
-                  if (hasSupabase) ...[
+                    const SizedBox(height: 24),
                     Card(
                       child: Padding(
-                        padding: const EdgeInsets.all(18),
+                        padding: const EdgeInsets.all(20),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            Row(
-                              children: [
-                                const Icon(
-                                  Icons.cloud_done_rounded,
-                                  size: 18,
-                                  color: AppColors.success,
-                                ),
-                                const SizedBox(width: 8),
-                                const Expanded(
-                                  child: Text(
-                                    'Supabase Team Sync',
-                                    style: TextStyle(
-                                      fontSize: 14.5,
-                                      fontWeight: FontWeight.w700,
-                                      color: AppColors.ink,
-                                    ),
-                                  ),
-                                ),
-                                TextButton(
-                                  onPressed: _showSupabaseConfigDialog,
-                                  child: const Text('Edit'),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 10),
                             SegmentedButton<bool>(
+                              showSelectedIcon: false,
                               segments: const [
                                 ButtonSegment(
                                   value: false,
@@ -230,32 +143,54 @@ class _AuthScreenState extends State<AuthScreen> {
                                 ),
                               ],
                               selected: {_isSignUp},
-                              onSelectionChanged: (s) =>
-                                  setState(() => _isSignUp = s.first),
+                              onSelectionChanged: (s) {
+                                setState(() {
+                                  _isSignUp = s.first;
+                                  _infoMessage = null;
+                                });
+                              },
                             ),
-                            const SizedBox(height: 14),
+                            const SizedBox(height: 18),
                             if (_isSignUp) ...[
-                              TextField(
+                              TextFormField(
                                 controller: _nameCtrl,
                                 textCapitalization: TextCapitalization.words,
+                                textInputAction: TextInputAction.next,
                                 decoration: const InputDecoration(
                                   labelText: 'Full Name',
+                                  prefixIcon: Icon(
+                                    Icons.person_outline_rounded,
+                                    size: 20,
+                                  ),
                                 ),
+                                validator: (v) =>
+                                    (v == null || v.trim().isEmpty)
+                                        ? 'Enter your full name'
+                                        : null,
                               ),
-                              const SizedBox(height: 10),
-                              TextField(
+                              const SizedBox(height: 12),
+                              TextFormField(
                                 controller: _titleCtrl,
                                 textCapitalization: TextCapitalization.words,
+                                textInputAction: TextInputAction.next,
                                 decoration: const InputDecoration(
                                   labelText: 'Job Title (optional)',
-                                  hintText: 'e.g., Mobile Developer',
+                                  hintText: 'e.g., Developer, Designer, Lead',
+                                  prefixIcon: Icon(
+                                    Icons.work_outline_rounded,
+                                    size: 20,
+                                  ),
                                 ),
                               ),
-                              const SizedBox(height: 10),
+                              const SizedBox(height: 12),
                               DropdownButtonFormField<MemberRole>(
                                 initialValue: _selectedRole,
                                 decoration: const InputDecoration(
                                   labelText: 'Role',
+                                  prefixIcon: Icon(
+                                    Icons.badge_outlined,
+                                    size: 20,
+                                  ),
                                 ),
                                 items: MemberRole.values
                                     .map(
@@ -271,47 +206,98 @@ class _AuthScreenState extends State<AuthScreen> {
                                   }
                                 },
                               ),
-                              const SizedBox(height: 10),
+                              SizedBox(height: 6),
+                              Text(
+                                'The first person to sign up is automatically set as Team Leader.',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  color: context.colors.inkMuted,
+                                ),
+                              ),
+                              SizedBox(height: 12),
                             ],
-                            TextField(
+                            TextFormField(
                               controller: _emailCtrl,
                               keyboardType: TextInputType.emailAddress,
-                              decoration: const InputDecoration(
-                                labelText: 'Email',
+                              textInputAction: TextInputAction.next,
+                              decoration: InputDecoration(
+                                labelText: 'Work Email',
+                                prefixIcon: Icon(
+                                  Icons.mail_outline_rounded,
+                                  size: 20,
+                                ),
                               ),
+                              validator: (v) => (v == null ||
+                                      !v.trim().contains('@') ||
+                                      !v.trim().contains('.'))
+                                  ? 'Enter a valid email address'
+                                  : null,
                             ),
-                            const SizedBox(height: 10),
-                            TextField(
+                            SizedBox(height: 12),
+                            TextFormField(
                               controller: _passwordCtrl,
-                              obscureText: true,
-                              decoration: const InputDecoration(
+                              obscureText: _obscurePassword,
+                              textInputAction: TextInputAction.done,
+                              decoration: InputDecoration(
                                 labelText: 'Password',
+                                prefixIcon: Icon(
+                                  Icons.lock_outline_rounded,
+                                  size: 20,
+                                ),
+                                suffixIcon: IconButton(
+                                  onPressed: () => setState(
+                                    () => _obscurePassword = !_obscurePassword,
+                                  ),
+                                  icon: Icon(
+                                    _obscurePassword
+                                        ? Icons.visibility_outlined
+                                        : Icons.visibility_off_outlined,
+                                    size: 20,
+                                  ),
+                                ),
                               ),
-                              onSubmitted: (_) => _submitAuth(),
+                              validator: (v) => (v == null || v.length < 6)
+                                  ? 'Password must be at least 6 characters'
+                                  : null,
+                              onFieldSubmitted: (_) => _submit(),
                             ),
                             if (error != null) ...[
-                              const SizedBox(height: 10),
-                              Text(
-                                error,
-                                style: const TextStyle(
-                                  color: AppColors.danger,
-                                  fontSize: 12.5,
+                              SizedBox(height: 12),
+                              Container(
+                                padding: const EdgeInsets.all(10),
+                                decoration: BoxDecoration(
+                                  color: context.colors.danger.withValues(alpha: 0.08),
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: Text(
+                                  error,
+                                  style: TextStyle(
+                                    color: context.colors.danger,
+                                    fontSize: 12.5,
+                                  ),
                                 ),
                               ),
                             ],
                             if (_infoMessage != null) ...[
-                              const SizedBox(height: 10),
-                              Text(
-                                _infoMessage!,
-                                style: const TextStyle(
-                                  color: AppColors.primary,
-                                  fontSize: 12.5,
+                              SizedBox(height: 12),
+                              Container(
+                                padding: const EdgeInsets.all(10),
+                                decoration: BoxDecoration(
+                                  color: context.colors.primarySoft,
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: Text(
+                                  _infoMessage!,
+                                  style: TextStyle(
+                                    color: context.colors.primary,
+                                    fontSize: 12.5,
+                                  ),
                                 ),
                               ),
                             ],
-                            const SizedBox(height: 16),
+                            const SizedBox(height: 18),
                             FilledButton(
-                              onPressed: busy ? null : _submitAuth,
+                              onPressed: busy ? null : _submit,
                               child: busy
                                   ? const SizedBox(
                                       width: 18,
@@ -323,93 +309,16 @@ class _AuthScreenState extends State<AuthScreen> {
                                     )
                                   : Text(
                                       _isSignUp
-                                          ? 'Join Team Workspace'
-                                          : 'Sign In',
+                                          ? 'Create Account & Join Team'
+                                          : 'Sign In to Workspace',
                                     ),
                             ),
                           ],
                         ),
                       ),
                     ),
-                    const SizedBox(height: 16),
-                    OutlinedButton.icon(
-                      onPressed: busy
-                          ? null
-                          : () => widget.controller.enterLocalDemoMode(),
-                      icon: const Icon(Icons.offline_bolt_outlined, size: 19),
-                      label: const Text('Use Instant Local Workspace'),
-                    ),
-                  ] else ...[
-                    // No Supabase configured yet: Instant Workspace + Optional Supabase setup
-                    Card(
-                      child: Padding(
-                        padding: const EdgeInsets.all(18),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text(
-                              'Ready to start',
-                              style: TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w700,
-                                color: AppColors.ink,
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            const Text(
-                              'Launch immediately with a persistent workspace (pre-loaded with a small team, custom statuses, chat & files), or connect Supabase for multi-device real-time sync.',
-                              style: TextStyle(
-                                fontSize: 13.5,
-                                height: 1.45,
-                                color: AppColors.inkMuted,
-                              ),
-                            ),
-                            if (error != null) ...[
-                              const SizedBox(height: 10),
-                              Text(
-                                error,
-                                style: const TextStyle(
-                                  color: AppColors.danger,
-                                  fontSize: 12.5,
-                                ),
-                              ),
-                            ],
-                            const SizedBox(height: 16),
-                            SizedBox(
-                              width: double.infinity,
-                              child: FilledButton.icon(
-                                onPressed: busy
-                                    ? null
-                                    : () =>
-                                        widget.controller.enterLocalDemoMode(),
-                                icon: const Icon(
-                                  Icons.arrow_forward_rounded,
-                                  size: 19,
-                                ),
-                                label: const Text('Open Team Workspace'),
-                              ),
-                            ),
-                            const SizedBox(height: 10),
-                            SizedBox(
-                              width: double.infinity,
-                              child: OutlinedButton.icon(
-                                onPressed:
-                                    busy ? null : _showSupabaseConfigDialog,
-                                icon: const Icon(
-                                  Icons.cloud_outlined,
-                                  size: 19,
-                                ),
-                                label: const Text(
-                                  'Connect Supabase Cloud Sync',
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
                   ],
-                ],
+                ),
               ),
             ),
           ),

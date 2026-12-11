@@ -100,7 +100,7 @@ class _VoiceMessageBubbleState extends State<VoiceMessageBubble> {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
-              content: Text('Audio preview unavailable for this sample clip.'),
+              content: Text('Audio preview unavailable for this clip.'),
             ),
           );
         }
@@ -121,13 +121,13 @@ class _VoiceMessageBubbleState extends State<VoiceMessageBubble> {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colors;
     final isMe = widget.isMe;
-    final fg = isMe ? Colors.white : AppColors.ink;
-    final muted = isMe ? Colors.white70 : AppColors.inkMuted;
-    final accentBg = isMe
-        ? Colors.white.withValues(alpha: 0.2)
-        : AppColors.primarySoft;
-    final accentFg = isMe ? Colors.white : AppColors.primary;
+    final fg = isMe ? Colors.white : c.ink;
+    final muted = isMe ? Colors.white70 : c.inkMuted;
+    final accentBg =
+        isMe ? Colors.white.withValues(alpha: 0.2) : c.primarySoft;
+    final accentFg = isMe ? Colors.white : c.primary;
 
     final totalMs = _duration.inMilliseconds > 0 ? _duration.inMilliseconds : 1;
     final progress = (_position.inMilliseconds / totalMs).clamp(0.0, 1.0);
@@ -137,14 +137,14 @@ class _VoiceMessageBubbleState extends State<VoiceMessageBubble> {
       width: 245,
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
-        color: isMe ? AppColors.primary : AppColors.surface,
+        color: isMe ? c.primaryButton : c.surface,
         borderRadius: BorderRadius.only(
           topLeft: const Radius.circular(16),
           topRight: const Radius.circular(16),
           bottomLeft: Radius.circular(isMe ? 16 : 4),
           bottomRight: Radius.circular(isMe ? 4 : 16),
         ),
-        border: isMe ? null : Border.all(color: AppColors.border),
+        border: isMe ? null : Border.all(color: c.border),
       ),
       child: Row(
         children: [
@@ -215,7 +215,7 @@ class _VoiceMessageBubbleState extends State<VoiceMessageBubble> {
                   activeColor: accentFg,
                   inactiveColor: isMe
                       ? Colors.white.withValues(alpha: 0.32)
-                      : AppColors.border,
+                      : c.border,
                 ),
               ],
             ),

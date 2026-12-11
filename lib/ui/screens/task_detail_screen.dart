@@ -91,8 +91,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
           );
         }
 
-        final status = widget.controller.statusById(task.statusId) ??
-            widget.controller.statuses.first;
+        final status = widget.controller.statusOrFallback(task.statusId);
         final assignee = widget.controller.memberById(task.assigneeId);
         final creator = widget.controller.memberById(task.createdById);
         final comments = widget.controller.commentsForTask(task.id);
@@ -102,7 +101,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
 
         return Scaffold(
           appBar: AppBar(
-            title: const Text('Task Details'),
+            title: Text('Task Details'),
             actions: [
               if (widget.controller.isLeader) ...[
                 IconButton(
@@ -111,7 +110,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                     controller: widget.controller,
                     existingTask: task,
                   ),
-                  icon: const Icon(Icons.edit_outlined),
+                  icon: Icon(Icons.edit_outlined),
                   tooltip: 'Edit task',
                 ),
                 IconButton(
@@ -119,17 +118,17 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                     final confirm = await showDialog<bool>(
                       context: context,
                       builder: (ctx) => AlertDialog(
-                        title: const Text('Delete Task?'),
+                        title: Text('Delete Task?'),
                         content: Text('Delete "${task.title}" permanently?'),
                         actions: [
                           TextButton(
                             onPressed: () => Navigator.of(ctx).pop(false),
-                            child: const Text('Cancel'),
+                            child: Text('Cancel'),
                           ),
                           FilledButton(
                             onPressed: () => Navigator.of(ctx).pop(true),
                             style: FilledButton.styleFrom(
-                              backgroundColor: AppColors.danger,
+                              backgroundColor: context.colors.danger,
                             ),
                             child: const Text('Delete'),
                           ),
@@ -141,7 +140,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                       if (context.mounted) Navigator.of(context).pop();
                     }
                   },
-                  icon: const Icon(Icons.delete_outline_rounded),
+                  icon: Icon(Icons.delete_outline_rounded),
                   tooltip: 'Delete task',
                 ),
               ],
@@ -172,27 +171,27 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                                           )
                                       : null,
                                 ),
-                                const SizedBox(width: 8),
+                                SizedBox(width: 8),
                                 PriorityBadge(priority: task.priority),
                               ],
                             ),
-                            const SizedBox(height: 12),
+                            SizedBox(height: 12),
                             Text(
                               task.title,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 19,
                                 fontWeight: FontWeight.w700,
-                                color: AppColors.ink,
+                                color: context.colors.ink,
                               ),
                             ),
                             if (task.description.isNotEmpty) ...[
-                              const SizedBox(height: 8),
+                              SizedBox(height: 8),
                               Text(
                                 task.description,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 14,
                                   height: 1.5,
-                                  color: AppColors.inkMuted,
+                                  color: context.colors.inkMuted,
                                 ),
                               ),
                             ],
@@ -237,13 +236,13 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                                           }
                                         },
                                         style: FilledButton.styleFrom(
-                                          backgroundColor: AppColors.success,
+                                          backgroundColor: context.colors.success,
                                         ),
-                                        icon: const Icon(
+                                        icon: Icon(
                                           Icons.check_circle_outline_rounded,
                                           size: 18,
                                         ),
-                                        label: const Text('Mark Done'),
+                                        label: Text('Mark Done'),
                                       ),
                                     ),
                                   ],
@@ -254,7 +253,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                         ),
                       ),
                     ),
-                    const SizedBox(height: 12),
+                    SizedBox(height: 12),
 
                     // People & Dates Card
                     Card(
@@ -272,50 +271,50 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                                           member: assignee,
                                           radius: 12,
                                         ),
-                                        const SizedBox(width: 8),
+                                        SizedBox(width: 8),
                                         Text(
                                           assignee.fullName,
-                                          style: const TextStyle(
+                                          style: TextStyle(
                                             fontWeight: FontWeight.w600,
                                             fontSize: 13.5,
                                           ),
                                         ),
                                       ],
                                     )
-                                  : const Text('Unassigned'),
+                                  : Text('Unassigned'),
                             ),
-                            const Divider(height: 20),
+                            Divider(height: 20),
                             _InfoRow(
                               label: 'Assigned by',
                               child: Text(
                                 creator?.fullName ?? 'Team Leader',
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontWeight: FontWeight.w600,
                                   fontSize: 13.5,
                                 ),
                               ),
                             ),
                             if (task.dueDate != null) ...[
-                              const Divider(height: 20),
+                              Divider(height: 20),
                               _InfoRow(
                                 label: 'Due date',
                                 child: Text(
                                   AppFormatters.shortDate(task.dueDate!),
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontWeight: FontWeight.w600,
                                     fontSize: 13.5,
                                   ),
                                 ),
                               ),
                             ],
-                            const Divider(height: 20),
+                            Divider(height: 20),
                             _InfoRow(
                               label: 'Last updated',
                               child: Text(
                                 AppFormatters.relativeTime(task.updatedAt),
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 13,
-                                  color: AppColors.inkMuted,
+                                  color: context.colors.inkMuted,
                                 ),
                               ),
                             ),
@@ -323,43 +322,43 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                         ),
                       ),
                     ),
-                    const SizedBox(height: 16),
+                    SizedBox(height: 16),
 
                     // Attached Files Section
                     Row(
                       children: [
                         Text(
                           'Files (${files.length})',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.w700,
-                            color: AppColors.ink,
+                            color: context.colors.ink,
                           ),
                         ),
-                        const Spacer(),
+                        Spacer(),
                         TextButton.icon(
                           onPressed: _uploadingFile ? null : _attachFile,
                           icon: _uploadingFile
-                              ? const SizedBox(
+                              ? SizedBox(
                                   width: 14,
                                   height: 14,
                                   child: CircularProgressIndicator(
                                     strokeWidth: 2,
                                   ),
                                 )
-                              : const Icon(Icons.attach_file_rounded, size: 17),
-                          label: const Text('Attach File'),
+                              : Icon(Icons.attach_file_rounded, size: 17),
+                          label: Text('Attach File'),
                         ),
                       ],
                     ),
                     if (files.isEmpty)
-                      const Padding(
+                      Padding(
                         padding: EdgeInsets.only(bottom: 8),
                         child: Text(
                           'No files attached to this task yet.',
                           style: TextStyle(
                             fontSize: 13,
-                            color: AppColors.inkMuted,
+                            color: context.colors.inkMuted,
                           ),
                         ),
                       )
@@ -377,24 +376,24 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                           ),
                         ),
                       ),
-                    const SizedBox(height: 14),
+                    SizedBox(height: 14),
 
                     // Comments Section
                     Text(
                       'Updates & Comments (${comments.length})',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w700,
-                        color: AppColors.ink,
+                        color: context.colors.ink,
                       ),
                     ),
-                    const SizedBox(height: 8),
+                    SizedBox(height: 8),
                     if (comments.isEmpty)
-                      const Text(
+                      Text(
                         'No updates yet. Post a quick progress note below.',
                         style: TextStyle(
                           fontSize: 13,
-                          color: AppColors.inkMuted,
+                          color: context.colors.inkMuted,
                         ),
                       )
                     else
@@ -405,9 +404,9 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                           child: Container(
                             padding: const EdgeInsets.all(12),
                             decoration: BoxDecoration(
-                              color: AppColors.surface,
+                              color: context.colors.surface,
                               borderRadius: BorderRadius.circular(12),
-                              border: Border.all(color: AppColors.border),
+                              border: Border.all(color: context.colors.border),
                             ),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
@@ -420,32 +419,32 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                                         radius: 11,
                                         showPresence: false,
                                       ),
-                                      const SizedBox(width: 8),
+                                      SizedBox(width: 8),
                                     ],
                                     Text(
                                       author?.fullName ?? 'Member',
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         fontWeight: FontWeight.w600,
                                         fontSize: 13,
                                       ),
                                     ),
-                                    const Spacer(),
+                                    Spacer(),
                                     Text(
                                       AppFormatters.relativeTime(c.createdAt),
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         fontSize: 11,
-                                        color: AppColors.inkMuted,
+                                        color: context.colors.inkMuted,
                                       ),
                                     ),
                                   ],
                                 ),
-                                const SizedBox(height: 6),
+                                SizedBox(height: 6),
                                 Text(
                                   c.content,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 13.5,
                                     height: 1.4,
-                                    color: AppColors.ink,
+                                    color: context.colors.ink,
                                   ),
                                 ),
                               ],
@@ -462,9 +461,9 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                 top: false,
                 child: Container(
                   padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
-                  decoration: const BoxDecoration(
-                    color: AppColors.surface,
-                    border: Border(top: BorderSide(color: AppColors.border)),
+                  decoration: BoxDecoration(
+                    color: context.colors.surface,
+                    border: Border(top: BorderSide(color: context.colors.border)),
                   ),
                   child: Row(
                     children: [
@@ -472,18 +471,18 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                         child: TextField(
                           controller: _commentCtrl,
                           textCapitalization: TextCapitalization.sentences,
-                          decoration: const InputDecoration(
+                          decoration: InputDecoration(
                             hintText: 'Write a task update...',
                             isDense: true,
                           ),
                           onSubmitted: (_) => _sendComment(),
                         ),
                       ),
-                      const SizedBox(width: 8),
+                      SizedBox(width: 8),
                       IconButton.filled(
                         onPressed: _sendingComment ? null : _sendComment,
                         style: IconButton.styleFrom(
-                          backgroundColor: AppColors.primary,
+                          backgroundColor: context.colors.primaryButton,
                           foregroundColor: Colors.white,
                         ),
                         icon: const Icon(Icons.send_rounded, size: 19),
@@ -512,9 +511,9 @@ class _InfoRow extends StatelessWidget {
       children: [
         Text(
           label,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 13,
-            color: AppColors.inkMuted,
+            color: context.colors.inkMuted,
           ),
         ),
         const Spacer(),
